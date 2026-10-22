@@ -1,0 +1,119 @@
+name: Android Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Release Notes'
+        required: false
+        default: 'ব্লাড ডোনার অ্যালার্ট নতুন সংস্করণ প্রকাশ।'
+
+jobs:
+  release:
+    name: Build Signed Release APK & Bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v5
+
+      - name: Set up Java JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Configure Production .env
+        env:
+          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_SECRET" ]; then
+            echo "GEMINI_API_KEY=$GEMINI_SECRET" > .env
+          else
+            echo "GEMINI_API_KEY=MY_GEMINI_API_KEY" > .env
+          fi
+
+      - name: Prepare Signing Keystore
+        env:
+          KS_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS="$GITHUB_WORKSPACE/my-upload-key.jks"
+          if [ -n "$KS_BASE64" ]; then
+            echo "$KS_BASE64" | base64 -d > "$KS"
+            echo "STORE_PASSWORD=$KS_STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secret. Using temporary debug key."
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > "$KS"
+            else
+              keytool -genkeypair -keystore "$KS" \
+                -storepass android -alias upload -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Release,O=AIStudio,C=BD"
+            fi
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+
+      - name: Make Gradle Wrapper Executable
+        run: chmod +x gradlew
+
+      - name: Build Release APK & AAB Bundle
+        run: ./gradlew assembleRelease bundleRelease --stacktrace
+
+      - name: Generate Checksums
+        run: |
+          mkdir -p release-artifacts
+          cp app/build/outputs/apk/release/*.apk release-artifacts/
+          cp app/build/outputs/bundle/release/*.aab release-artifacts/
+          cd release-artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Resolve Release Tag
+        id: tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v5
+        with:
+          name: BloodDonorAlert-Release-Package
+          path: release-artifacts/*
+          retention-days: 30
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ব্লাড ডোনার অ্যালার্ট ${{ steps.tag.outputs.name }}
+          body: |
+            ### ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert) রিলিজ
+            ${{ github.event.inputs.release_notes || 'জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুত সংযুক্ত করার জীবনরক্ষাকারী অ্যাপ।' }}
+
+            **সংযুক্ত ফাইলসমূহ:**
+            - Release APK (সরাসরি ইনস্টলযোগ্য)
+            - Release AAB (Play Store-এর জন্য)
+            - SHA256SUMS.txt (যাচাইকরণ)
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

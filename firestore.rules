@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Permanent Super Admin check with absolute immunity
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email != null &&
+             request.auth.token.email == 'jabedbsjb5.ss@gmail.com';
+    }
+
+    // Regular admin check
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    // User profile collection
+    match /users/{userId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       incoming().userId == userId &&
+                       isValidId(userId);
+
+      allow update: if isSignedIn() &&
+                       (request.auth.uid == userId || isSuperAdmin());
+
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+    }
+
+    // Emergency blood requests collection
+    match /requests/{requestId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().requestId == requestId &&
+                       incoming().status == 'ACTIVE';
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (existing().userId == request.auth.uid || isAdmin());
+
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // App Update Configuration (Managed by Super Admin / Admin)
+    match /app_config/{configId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() || isAdmin();
+    }
+
+    // Admin Users Directory (ONLY Super Admin can create or delete; Super Admin can NEVER be deleted)
+    match /admins/{adminEmail} {
+      allow read: if isSignedIn();
+      allow create, update: if isSuperAdmin();
+      allow delete: if isSuperAdmin() && adminEmail != 'jabedbsjb5.ss@gmail.com';
+    }
+  }
+}

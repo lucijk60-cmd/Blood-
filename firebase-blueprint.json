@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with donor preferences, location, and blood group",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "name": { "type": "string", "description": "Full name of the user" },
+        "bloodGroup": { "type": "string", "description": "Blood group e.g. A+, B+, etc." },
+        "phone": { "type": "string", "description": "Optional contact number" },
+        "isAvailableDonor": { "type": "boolean", "description": "Whether user is available to donate blood" },
+        "latitude": { "type": "number", "description": "Last known latitude" },
+        "longitude": { "type": "number", "description": "Last known longitude" },
+        "hasLocation": { "type": "boolean", "description": "Whether coordinates are available" },
+        "locationName": { "type": "string", "description": "District or area name" },
+        "notificationsEnabled": { "type": "boolean", "description": "Whether notifications are enabled" },
+        "fcmToken": { "type": "string", "description": "FCM device registration token for push alerts" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp via serverTimestamp()" }
+      },
+      "required": ["userId", "name", "bloodGroup", "isAvailableDonor", "createdAt"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Emergency blood request document",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "description": "Request document ID" },
+        "userId": { "type": "string", "description": "Requester UID" },
+        "patientName": { "type": "string", "description": "Patient or contact person name" },
+        "bloodGroup": { "type": "string", "description": "Needed blood group" },
+        "bagsCount": { "type": "integer", "description": "Number of bags required" },
+        "reason": { "type": "string", "description": "Reason for blood request" },
+        "whatsappNumber": { "type": "string", "description": "WhatsApp contact number" },
+        "latitude": { "type": "number", "description": "Latitude for 30km radius alert" },
+        "longitude": { "type": "number", "description": "Longitude for 30km radius alert" },
+        "locationName": { "type": "string", "description": "District or area name" },
+        "status": { "type": "string", "enum": ["ACTIVE", "FULFILLED", "CANCELLED"], "description": "Request status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp via serverTimestamp()" }
+      },
+      "required": ["requestId", "userId", "patientName", "bloodGroup", "bagsCount", "whatsappNumber", "status", "createdAt"]
+    },
+    "AppUpdateConfig": {
+      "title": "AppUpdateConfig",
+      "description": "In-app direct update configuration managed by Super Admin",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer", "description": "Latest APK version code" },
+        "latestVersionName": { "type": "string", "description": "Latest APK version name e.g. 1.2" },
+        "apkDownloadUrl": { "type": "string", "description": "Direct download URL for the APK" },
+        "releaseNotes": { "type": "string", "description": "What's new in this update in Bengali" },
+        "forceUpdate": { "type": "boolean", "description": "Whether update is mandatory" },
+        "updatedBy": { "type": "string", "description": "Admin email who published update" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "apkDownloadUrl"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Admin permissions record managed exclusively by Super Admin",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Email address of the admin" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"], "description": "Admin role" },
+        "addedBy": { "type": "string", "description": "Super admin who granted access" },
+        "addedAt": { "type": "string", "format": "date-time", "description": "Grant timestamp" }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Stores private user and donor profile details"
+    },
+    "/requests/{requestId}": {
+      "schema": "BloodRequest",
+      "description": "Stores active and past blood donation requests for 30km emergency alerts"
+    },
+    "/app_config/{configId}": {
+      "schema": "AppUpdateConfig",
+      "description": "Stores in-app update and version configurations"
+    },
+    "/admins/{adminEmail}": {
+      "schema": "AdminUser",
+      "description": "Stores registered admins managed only by Super Admin"
+    }
+  }
+}

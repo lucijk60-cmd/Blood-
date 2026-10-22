@@ -1,0 +1,6 @@
+{
+  "name": "ব্লাড ডোনার অ্যালার্ট",
+  "description": "জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুত সংযুক্ত করার জীবনরক্ষাকারী অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
