@@ -127,6 +127,18 @@ fun AdminControlScreen(
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ফিরে যান")
                     }
                 },
+                actions = {
+                    IconButton(onClick = {
+                        EmergencyNotificationHelper.sendTestNotification(context)
+                        Toast.makeText(context, "টেস্ট নোটিফিকেশন পাঠানো হয়েছে!", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Emergency,
+                            contentDescription = "টেস্ট নোটিফিকেশন",
+                            tint = Color(0xFFC62828)
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
             )
         }

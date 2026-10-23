@@ -136,7 +136,7 @@ class BloodAlertForegroundService : Service() {
         if (firestoreListener != null) return
 
         try {
-            val db = FirebaseFirestore.getInstance()
+            val db = com.example.util.FirestoreProvider.get(applicationContext)
 
             firestoreListener = db.collection("requests")
                 .whereEqualTo("status", "ACTIVE")
@@ -152,28 +152,15 @@ class BloodAlertForegroundService : Service() {
 
                     if (snapshots == null) return@addSnapshotListener
 
-                    val currentTimeMillis = System.currentTimeMillis()
-                    // 15-minute threshold for recent requests on initial load
-                    val recentThresholdMillis = 15 * 60 * 1000L
-
                     // Handle Initial Snapshot Load:
-                    // Prevent old requests from blasting alerts upon service/app restart.
+                    // Silently register all existing requests so we only alarm on brand-new live requests
                     if (isInitialSnapshot) {
                         isInitialSnapshot = false
                         for (doc in snapshots.documents) {
-                            try {
-                                val req = doc.toObject(BloodRequest::class.java)?.copy(requestId = doc.id)
-                                if (req != null && req.requestId.isNotBlank()) {
-                                    val createdAtMillis = req.createdAt?.toDate()?.time
-                                    val isRecent = createdAtMillis != null && (currentTimeMillis - createdAtMillis) <= recentThresholdMillis
-
-                                    // If old request (>15 min), seed into notified IDs so it never triggers alarms
-                                    if (!isRecent) {
-                                        markRequestAsSeenSilently(applicationContext, req.requestId)
-                                    }
-                                }
-                            } catch (_: Exception) {}
+                            markRequestAsSeenSilently(applicationContext, doc.id)
                         }
+                        Log.i(TAG, "Initial Firestore snapshot seeded silently with ${snapshots.size()} active requests.")
+                        return@addSnapshotListener
                     }
 
                     for (dc in snapshots.documentChanges) {

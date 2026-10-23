@@ -59,7 +59,8 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
 
-            FirebaseFirestore.getInstance().collection("users").document(uid)
+            val db = com.example.util.FirestoreProvider.get(context)
+            db.collection("users").document(uid)
                 .set(tokenData, SetOptions.merge())
                 .addOnSuccessListener {
                     Log.i(TAG, "FCM token successfully registered in Firestore for user: $uid")

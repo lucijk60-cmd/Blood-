@@ -19,9 +19,7 @@ import kotlinx.coroutines.tasks.await
 class BloodAlertRepository(private val db: FirebaseFirestore) {
 
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        com.example.util.FirestoreProvider.get(context)
     )
 
     private val auth = FirebaseAuth.getInstance()

@@ -5,10 +5,18 @@
 
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
+const { getFirestore } = require("firebase-admin/firestore");
 
 admin.initializeApp();
 
-const db = admin.firestore();
+const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "ai-studio-android-bdc436d8-3a14-4c03-9d46-a9bf23046815";
+let db;
+try {
+  db = getFirestore(DATABASE_ID);
+} catch (err) {
+  console.warn("Could not bind named database, falling back to default:", err.message);
+  db = admin.firestore();
+}
 
 const ALERT_RADIUS_KM = 30.0;
 const EARTH_RADIUS_KM = 6371.0;
@@ -191,6 +199,7 @@ exports.onEmergencyBloodRequestCreated =
   functions
     .region("europe-west1")
     .firestore
+    .database(DATABASE_ID)
     .document("requests/{requestId}")
     .onCreate(async (snapshot, context) => {
       const request = snapshot.data();

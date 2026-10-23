@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ fun DonorProfileDialog(
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf(currentProfile?.name ?: "") }
     var bloodGroup by remember { mutableStateOf(currentProfile?.bloodGroup ?: "O+") }
     var phone by remember { mutableStateOf(currentProfile?.phone ?: "") }
@@ -242,7 +244,22 @@ fun DonorProfileDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Test Notification Button
+                OutlinedButton(
+                    onClick = {
+                        com.example.util.EmergencyNotificationHelper.sendTestNotification(context)
+                        android.widget.Toast.makeText(context, "টেস্ট নোটিফিকেশন পাঠানো হয়েছে! উপরে স্ট্যাটাস বার চেক করুন।", android.widget.Toast.LENGTH_LONG).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("test_notification_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828))
+                ) {
+                    Text("🔔 নোটিফিকেশন ও সাউন্ড টেস্ট করুন", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Save button
                 Button(

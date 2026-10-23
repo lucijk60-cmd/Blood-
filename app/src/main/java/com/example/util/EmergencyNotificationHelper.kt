@@ -225,4 +225,23 @@ object EmergencyNotificationHelper {
             }
         }
     }
+
+    /**
+     * Sends an immediate test notification with sound, vibration, and WhatsApp/Call actions
+     * to verify speaker, notifications channel, and lockscreen alert functionality.
+     */
+    fun sendTestNotification(context: Context) {
+        val testRequest = BloodRequest(
+            requestId = "test_alert_" + System.currentTimeMillis(),
+            patientName = "টেস্ট রোগী (পরীক্ষামূলক অ্যালার্ট)",
+            bloodGroup = "O+",
+            bagsCount = 1,
+            locationName = "ঢাকা মেডিকেল কলেজ হাসপাতাল",
+            whatsappNumber = "01700000000",
+            reason = "নোটিফিকেশন সিস্টেম ও সাউন্ড সফলভাবে সক্রিয় রয়েছে!",
+            latitude = 23.7259,
+            longitude = 90.3976
+        )
+        sendEmergencyAlertNotification(context, testRequest, distanceKm = 2.5)
+    }
 }
