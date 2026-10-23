@@ -7,6 +7,7 @@ import com.example.data.model.UserProfile
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -77,6 +78,49 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             payload["updatedAt"] = FieldValue.serverTimestamp()
 
             docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Automatically initializes or syncs essential user profile state (location, donor status)
+     * using Firestore merge so that other users and the 30km radius system can detect them.
+     */
+    suspend fun autoSyncUserProfile(
+        uid: String,
+        name: String?,
+        email: String?,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        locationName: String? = null
+    ): Result<Unit> {
+        val docRef = db.collection("users").document(uid)
+        return try {
+            val existing = docRef.get().await()
+            val updates = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!existing.exists()) {
+                updates["createdAt"] = FieldValue.serverTimestamp()
+                updates["name"] = name ?: "রক্তদাতা"
+                updates["isAvailableDonor"] = true
+                updates["notificationsEnabled"] = true
+                updates["bloodGroup"] = "O+"
+                updates["hasLocation"] = false
+            }
+            if (latitude != null && longitude != null) {
+                updates["latitude"] = latitude
+                updates["longitude"] = longitude
+                updates["hasLocation"] = true
+                locationName?.let { updates["locationName"] = it }
+            }
+            email?.let { updates["email"] = it }
+
+            docRef.set(updates, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)

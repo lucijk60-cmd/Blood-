@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -69,10 +70,18 @@ class BloodAlertForegroundService : Service() {
         flags: Int,
         startId: Int
     ): Int {
-        startForeground(
-            SERVICE_NOTIFICATION_ID,
-            buildServiceNotification()
-        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                SERVICE_NOTIFICATION_ID,
+                buildServiceNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(
+                SERVICE_NOTIFICATION_ID,
+                buildServiceNotification()
+            )
+        }
 
         val user = FirebaseAuth.getInstance().currentUser
         if (user != null && firestoreListener == null) {

@@ -144,6 +144,23 @@ fun MainApp() {
             userLon = details.longitude
             userAccuracy = details.accuracy
             userAddressSnippet = details.addressSnippet
+
+            // Cache locally for Background Service
+            com.example.service.BloodAlertForegroundService.saveUserLocation(
+                context, details.latitude, details.longitude
+            )
+
+            // Auto sync coordinates to Firestore so other users & 30km radius system can detect this donor
+            scope.launch {
+                repository.autoSyncUserProfile(
+                    uid = uid,
+                    name = currentUser?.displayName,
+                    email = currentEmail,
+                    latitude = details.latitude,
+                    longitude = details.longitude,
+                    locationName = details.addressSnippet
+                )
+            }
         }
 
         fun refreshUserLocation() {
@@ -168,16 +185,26 @@ fun MainApp() {
             }
         }
 
-        // Location permission launcher
-        val locationLauncher = rememberLauncherForActivityResult(
+        // Composite permission list (Location + Notifications on Android 13+)
+        val permissionList = remember {
+            val list = mutableListOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                list.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            list.toTypedArray()
+        }
+
+        // Permission launcher
+        val requiredPermissionsLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions()
-        ) { permissions ->
-            val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                    permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            if (granted) {
+        ) { perms ->
+            val hasLoc = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                    perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (hasLoc) {
                 refreshUserLocation()
-            } else {
-                Toast.makeText(context, "লোকেশন ব্যবহারের অনুমতি দেওয়া হয়নি।", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -235,9 +262,33 @@ fun MainApp() {
             }
         }
 
-        // Sync FCM push registration token with Firestore for background notifications
+        // Auto-initialize profile, sync FCM token, request permissions, and start background monitor
         LaunchedEffect(uid) {
+            // Auto-initialize user in Firestore
+            repository.autoSyncUserProfile(
+                uid = uid,
+                name = currentUser?.displayName,
+                email = currentEmail
+            )
+
+            // Check permissions and prompt automatically if not yet granted
+            val hasFine = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val hasNotif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else true
+
+            if (!hasFine || !hasNotif) {
+                requiredPermissionsLauncher.launch(permissionList)
+            } else {
+                refreshUserLocation()
+            }
+
             com.example.service.BloodAlertFCMService.syncFCMTokenWithFirestore(context, uid)
+            com.example.service.BloodAlertForegroundService.startService(context)
         }
 
         // Cache donor profile so background service can check blood compatibility
@@ -261,12 +312,18 @@ fun MainApp() {
             val ownCreatedIds = servicePrefs.getStringSet("own_created_req_ids", emptySet()) ?: emptySet()
 
             if (notificationsOn) {
+                val now = System.currentTimeMillis()
                 for (req in activeRequests) {
                     val isOwnRequest = req.userId == uid ||
                             (currentEmail != null && req.userId.equals(currentEmail, ignoreCase = true)) ||
                             ownCreatedIds.contains(req.requestId)
 
                     if (!isOwnRequest) {
+                        // Exclude stale requests (>30 minutes old) from triggering active alerts
+                        val createdAtMillis = req.createdAt?.toDate()?.time
+                        val isRecent = createdAtMillis == null || (now - createdAtMillis) <= 30 * 60 * 1000L
+                        if (!isRecent) continue
+
                         val isDonorLocValid = com.example.service.BloodAlertForegroundService.isValidCoordinate(donorLat, donorLon)
                         val isPatientLocValid = com.example.service.BloodAlertForegroundService.isValidCoordinate(req.latitude, req.longitude)
 
@@ -411,12 +468,7 @@ fun MainApp() {
                                 Toast.makeText(context, "অনুগ্রহ করে ডিভাইসের জিপিএস চালু করুন।", Toast.LENGTH_LONG).show()
                                 LocationHelper.openLocationSettings(context)
                             } else {
-                                locationLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
+                                requiredPermissionsLauncher.launch(permissionList)
                             }
                         },
                         onRefreshLocation = {

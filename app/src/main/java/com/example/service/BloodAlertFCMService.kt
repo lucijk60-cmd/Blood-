@@ -7,6 +7,7 @@ import com.example.util.EmergencyNotificationHelper
 import com.example.util.GeoUtils
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -52,8 +53,14 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 return
             }
 
+            val tokenData = mapOf(
+                "fcmToken" to token,
+                "userId" to uid,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+
             FirebaseFirestore.getInstance().collection("users").document(uid)
-                .update("fcmToken", token)
+                .set(tokenData, SetOptions.merge())
                 .addOnSuccessListener {
                     Log.i(TAG, "FCM token successfully registered in Firestore for user: $uid")
                     prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
