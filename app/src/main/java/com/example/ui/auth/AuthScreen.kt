@@ -255,10 +255,14 @@ private fun signInWithGoogle(
     onCancelled: () -> Unit
 ) {
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        if (resId != 0) {
+            context.getString(resId)
+        } else {
+            "776832565525-497826df9os11j1jhivhqa6tk2b6flks.apps.googleusercontent.com"
+        }
     } catch (e: Exception) {
-        onError("Google Sign-In configuration missing: default_web_client_id not found")
-        return
+        "776832565525-497826df9os11j1jhivhqa6tk2b6flks.apps.googleusercontent.com"
     }
 
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
