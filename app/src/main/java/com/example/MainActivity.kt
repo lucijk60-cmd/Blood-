@@ -376,7 +376,7 @@ fun MainApp() {
                                 modifier = Modifier.size(22.dp)
                             )
                         },
-                        label = { Text("মূল পাতা", fontSize = 11.sp, fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text("Home", fontSize = 11.sp, fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFFC62828),
                             selectedTextColor = Color(0xFFC62828),
@@ -395,7 +395,7 @@ fun MainApp() {
                                 modifier = Modifier.size(22.dp)
                             )
                         },
-                        label = { Text("রক্তের আবেদন", fontSize = 11.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text("Blood Request", fontSize = 11.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFFC62828),
                             selectedTextColor = Color(0xFFC62828),
@@ -414,7 +414,7 @@ fun MainApp() {
                                 modifier = Modifier.size(22.dp)
                             )
                         },
-                        label = { Text("স্বাস্থ্য পরামর্শ", fontSize = 11.sp, fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text("Health Chat", fontSize = 11.sp, fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFFC62828),
                             selectedTextColor = Color(0xFFC62828),
@@ -434,7 +434,7 @@ fun MainApp() {
                                     modifier = Modifier.size(22.dp)
                                 )
                             },
-                            label = { Text(if (isSuperAdmin) "সুপার অ্যাডমিন" else "অ্যাডমিন", fontSize = 10.sp, fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal) },
+                            label = { Text(if (isSuperAdmin) "Super Admin" else "Admin", fontSize = 10.sp, fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Color(0xFFC62828),
                                 selectedTextColor = Color(0xFFC62828),
@@ -454,7 +454,7 @@ fun MainApp() {
                                     modifier = Modifier.size(22.dp)
                                 )
                             },
-                            label = { Text("সোশ্যাল মিডিয়া", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("Social Media", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Color(0xFFC62828),
                                 selectedTextColor = Color(0xFFC62828),

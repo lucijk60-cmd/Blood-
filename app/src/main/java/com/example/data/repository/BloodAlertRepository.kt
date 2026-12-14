@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.net.Uri
 import com.example.R
 import com.example.data.model.BloodRequest
 import com.example.data.model.SocialPost
@@ -10,6 +11,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -24,6 +26,7 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
     )
 
     private val auth = FirebaseAuth.getInstance()
+    private val storage = FirebaseStorage.getInstance()
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -426,6 +429,19 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             Result.success(docRef.id)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    /** Uploads a gallery-selected image to the owner's private path and returns its public download URL. */
+    suspend fun uploadSocialImage(uri: Uri): Result<String> {
+        val uid = requireUserId()
+        return try {
+            val fileName = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}.jpg"
+            val ref = storage.reference.child("social_posts/$uid/$fileName")
+            ref.putFile(uri).await()
+            Result.success(ref.downloadUrl.await().toString())
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }
