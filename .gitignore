@@ -19,3 +19,6 @@ debug.keystore
 *.jks
 release-artifacts/
 *-debug.log
+
+# AI Studio temporary media
+.aistudio/
