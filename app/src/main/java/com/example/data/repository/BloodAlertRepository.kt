@@ -110,9 +110,9 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             if (!existing.exists()) {
                 updates["createdAt"] = FieldValue.serverTimestamp()
                 updates["name"] = name ?: "রক্তদাতা"
-                updates["isAvailableDonor"] = true
+                // A new account is NOT a donor until the person picks a blood group and opts in.
+                updates["isAvailableDonor"] = false
                 updates["notificationsEnabled"] = true
-                updates["bloodGroup"] = "O+"
                 updates["hasLocation"] = false
             }
             email?.let { updates["email"] = it }

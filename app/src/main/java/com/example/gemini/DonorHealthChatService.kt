@@ -27,8 +27,12 @@ enum class MessageSender {
 
 object DonorHealthChatService {
     private const val TAG = "DonorHealthChat"
+    // gemini-1.5-* models are retired; keep this list in sync with https://ai.google.dev/gemini-api/docs/deprecations
     private const val PRIMARY_MODEL = "gemini-2.5-flash"
-    private const val FALLBACK_MODEL = "gemini-1.5-flash"
+    private const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
+
+    private const val MEDICAL_DISCLAIMER =
+        "\n\n⚕️ এটি সাধারণ তথ্য, চিকিৎসকের বিকল্প নয়। শারীরিক সমস্যা থাকলে ডাক্তারের পরামর্শ নিন।"
 
     private const val PREFS_NAME = "donor_health_chat_prefs"
     private const val KEY_CUSTOM_API_KEY = "custom_gemini_api_key"
@@ -67,6 +71,7 @@ object DonorHealthChatService {
     private const val SYSTEM_INSTRUCTION_BENGALI = """
 তুমি "ব্লাড ডোনার অ্যালার্ট" অ্যাপের একজন সহানুভূতিশীল, দায়িত্বশীল ও পেশাদার স্বাস্থ্য ও পুষ্টি বিশেষজ্ঞ এআই।
 তোমার দায়িত্ব: রক্তদাতাদের রক্তদানের পূর্বে ও পরবর্তীতে সঠিক পুষ্টি, খাবার, বিশ্রাম, সুস্থতা ও রক্তের গ্রুপ সম্পর্কিত প্রমাণভিত্তিক তথ্য সহজ, সাবলীল ও স্পষ্ট বাংলায় বুঝিয়ে বলা।
+নিয়ম: তুমি চিকিৎসক নও। রোগ নির্ণয় বা ওষুধের ডোজ বলবে না। গুরুতর বা চলমান উপসর্গ থাকলে ডাক্তার বা হাসপাতালে যেতে বলবে। রক্তদানের যোগ্যতা নিয়ে সন্দেহ থাকলে রক্তদান কেন্দ্রের স্বাস্থ্যকর্মীর পরামর্শ নিতে বলবে।
 """
 
     suspend fun sendMessage(
@@ -87,7 +92,7 @@ object DonorHealthChatService {
 
         // 2. Intelligent, genuine, built-in Bengali Medical Assistant fallback
         // Ensures user NEVER gets a blocking error and always receives a real, helpful answer!
-        val expertReply = generateExpertMedicalReply(newMessage)
+        val expertReply = generateExpertMedicalReply(newMessage) + MEDICAL_DISCLAIMER
         Result.success(expertReply)
     }
 
@@ -134,8 +139,12 @@ object DonorHealthChatService {
             val models = listOf(PRIMARY_MODEL, FALLBACK_MODEL)
 
             for (model in models) {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-                val request = Request.Builder().url(url).post(body).build()
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", apiKey)
+                    .post(body)
+                    .build()
 
                 client.newCall(request).execute().use { response ->
                     val respBody = response.body?.string() ?: ""
@@ -209,7 +218,7 @@ object DonorHealthChatService {
         }
 
         // 4. Rest & physical activities
-        if (q.contains("বিশ্রাম") || q.contains("ব্যায়াম") || q.contains("কাজ") || q.contains("ভারী") || q.contains("gym") || q.contains("rest")) {
+        if (q.contains("বিশ্রাম") || q.contains("ব্যায়াম") || q.contains("দৈনন্দিন কাজ") || q.contains("ভারী") || q.contains("gym") || q.contains("rest")) {
             return """রক্তদানের পর বিশ্রাম ও দৈনন্দিন কাজের সঠিক নিয়মাবলী:
 
 ১. রক্তদানের ঠিক পর: অন্তত ১৫-২০ মিনিট বেডে শুয়ে বা সোফায় বসে বিশ্রাম নিন। দ্রুত উঠে দাঁড়াবেন না।
@@ -219,7 +228,7 @@ object DonorHealthChatService {
         }
 
         // 5. Donation interval / Frequency
-        if (q.contains("কতদিন") || q.contains("কবে") || q.contains("সময়") || q.contains("মাস") || q.contains("কত দিন") || q.contains("interval") || q.contains("frequency")) {
+        if (q.contains("কতদিন") || q.contains("কবে") || q.contains("বিরতি") || q.contains("কত মাস") || q.contains("কত দিন") || q.contains("interval") || q.contains("frequency")) {
             return """রক্তদানের সঠিক বিরতি বা সময়ের নিয়ম:
 
 • সুস্থ পুরুষ রক্তদাতারা: প্রতি ৩ মাস (৯০ দিন) পর পর রক্তদান করতে পারেন।
@@ -230,7 +239,7 @@ object DonorHealthChatService {
         }
 
         // 6. Eligibility / Requirements
-        if (q.contains("কে রক্ত") || q.contains("যোগ্যতা") || q.contains("ওজন") || q.contains("বয়স") || q.contains("নিয়ম") || q.contains("eligib")) {
+        if (q.contains("কে রক্ত") || q.contains("যোগ্যতা") || q.contains("ওজন") || q.contains("বয়স") || q.contains("রক্তদানের নিয়ম") || q.contains("eligib")) {
             return """রক্তদানের প্রাথমিক যোগ্যতা ও শর্তাবলী:
 
 ১. বয়স: ১৮ থেকে ৬০ বছর।

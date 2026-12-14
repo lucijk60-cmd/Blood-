@@ -226,7 +226,7 @@ private fun SocialProfile(profile: UserProfile?, email: String?, posts: List<Soc
         Card {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 Text("${posts.size}\nPosts / পোস্ট", textAlign = TextAlign.Center)
-                Text("${profile?.bloodGroup ?: "O+"}\nBlood Group / রক্তের গ্রুপ", textAlign = TextAlign.Center)
+                Text("${profile?.bloodGroup?.takeIf { it.isNotBlank() } ?: "—"}\nBlood Group / রক্তের গ্রুপ", textAlign = TextAlign.Center)
             }
         }
     }

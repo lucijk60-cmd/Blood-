@@ -191,7 +191,7 @@ fun HomeScreen(
             }
             3 -> {
                 // Matching donor blood group
-                val myGroup = userProfile?.bloodGroup ?: "O+"
+                val myGroup = userProfile?.bloodGroup.orEmpty()
                 sortedByDistance.filter { req ->
                     GeoUtils.isBloodCompatible(myGroup, req.bloodGroup)
                 }

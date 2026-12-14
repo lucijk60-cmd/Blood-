@@ -40,6 +40,25 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
+    function isValidBloodGroup(group) {
+      return group in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+    }
+
+    // Shape check for a new emergency request (stops junk / spam documents).
+    function isValidNewRequest() {
+      return incoming().patientName is string &&
+             incoming().patientName.size() > 0 && incoming().patientName.size() <= 100 &&
+             isValidBloodGroup(incoming().bloodGroup) &&
+             incoming().bagsCount is number &&
+             incoming().bagsCount >= 1 && incoming().bagsCount <= 20 &&
+             incoming().whatsappNumber is string &&
+             incoming().whatsappNumber.size() >= 10 && incoming().whatsappNumber.size() <= 20 &&
+             (!('reason' in incoming()) ||
+               (incoming().reason is string && incoming().reason.size() <= 500)) &&
+             (!('locationName' in incoming()) ||
+               (incoming().locationName is string && incoming().locationName.size() <= 200));
+    }
+
     // User profile collection
     match /users/{userId} {
       allow get, list: if isSignedIn() &&
@@ -51,7 +70,10 @@ service cloud.firestore {
                        isValidId(userId);
 
       allow update: if isSignedIn() &&
-                       (request.auth.uid == userId || isSuperAdmin());
+                       (request.auth.uid == userId || isSuperAdmin()) &&
+                       incoming().userId == userId &&
+                       (!('bloodGroup' in incoming()) ||
+                         incoming().bloodGroup == '' || isValidBloodGroup(incoming().bloodGroup));
 
       allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
     }
@@ -64,11 +86,14 @@ service cloud.firestore {
                        isValidId(requestId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().requestId == requestId &&
-                       incoming().status == 'ACTIVE';
+                       incoming().status == 'ACTIVE' &&
+                       isValidNewRequest();
 
       allow update: if isSignedIn() &&
                        isValidId(requestId) &&
-                       (existing().userId == request.auth.uid || isAdmin());
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().status in ['ACTIVE', 'FULFILLED', 'CANCELLED'];
 
       allow delete: if isSignedIn() &&
                        isValidId(requestId) &&
@@ -82,18 +107,27 @@ service cloud.firestore {
                        isValidId(postId) &&
                        incoming().postId == postId &&
                        incoming().userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 
     // App Update Configuration (Managed by Super Admin / Admin)
     match /app_config/{configId} {
       allow read: if isSignedIn();
-      allow write: if isSuperAdmin() || isAdmin();
+      // APK download links must be HTTPS (the in-app updater downloads whatever is stored here).
+      allow create, update: if isAdmin() &&
+                               (!('apkDownloadUrl' in incoming()) ||
+                                 (incoming().apkDownloadUrl is string &&
+                                  incoming().apkDownloadUrl.matches('https://.*')));
+      allow delete: if isAdmin();
     }
 
     // Admin Users Directory (ONLY Super Admin can create or delete; Super Admin can NEVER be deleted)
     match /admins/{adminEmail} {
-      allow read: if isSignedIn();
+      // Only admins may see the admin list (it contains e-mail addresses).
+      allow read: if isAdmin();
       allow create, update: if isSuperAdmin();
       allow delete: if isSuperAdmin() && adminEmail != 'jabedbsjb5.ss@gmail.com';
     }

@@ -40,6 +40,16 @@ class BloodAlertForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Android 15+ limits dataSync foreground services to ~6 hours and expects the service to
+     * stop itself when the timeout fires. FCM keeps delivering alerts; the service is re-created
+     * the next time the app is opened.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Foreground service timeout reached; stopping.")
+        stopSelf(startId)
+    }
+
     override fun onCreate() {
         super.onCreate()
         createServiceNotificationChannel()
@@ -187,6 +197,12 @@ class BloodAlertForegroundService : Service() {
                                 .getStringSet(KEY_OWN_CREATED_IDS, emptySet()) ?: emptySet()
                             if (req.requestId in ownCreatedIds) {
                                 Log.d(TAG, "এই ডিভাইস থেকে পোস্ট করা আবেদন (${req.requestId}), অ্যালার্ট বাতিল করা হলো।")
+                                continue
+                            }
+
+                            // Only alert available donors whose blood group can serve this patient
+                            if (!isEligibleDonorFor(applicationContext, req.bloodGroup)) {
+                                Log.d(TAG, "আবেদন (${req.requestId}) এই ডোনারের জন্য প্রযোজ্য নয় (গ্রুপ/স্ট্যাটাস)।")
                                 continue
                             }
 
@@ -368,6 +384,22 @@ class BloodAlertForegroundService : Service() {
                 }
                 editor.apply()
             } catch (_: Exception) {}
+        }
+
+        /**
+         * True only if this device's signed-in person is an available donor with a chosen blood
+         * group that can donate to [patientGroup]. Reads the profile cached by the app.
+         */
+        fun isEligibleDonorFor(context: Context, patientGroup: String): Boolean {
+            return try {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (!prefs.getBoolean("cached_is_available", false)) return false
+                val myGroup = prefs.getString("cached_blood_group", "").orEmpty()
+                if (myGroup.isBlank() || patientGroup.isBlank()) return false
+                GeoUtils.isBloodCompatible(myGroup, patientGroup)
+            } catch (_: Exception) {
+                false
+            }
         }
 
         fun startService(context: Context) {

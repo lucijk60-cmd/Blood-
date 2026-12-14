@@ -74,7 +74,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.i(TAG, "New FCM Token received: $token")
+        Log.i(TAG, "New FCM token received")
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (!uid.isNullOrBlank()) {
             saveFCMTokenToFirestore(applicationContext, uid, token)

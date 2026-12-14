@@ -59,6 +59,7 @@ jobs:
           fi
 
       - name: Prepare Signing Keystore
+        id: keystore
         env:
           KS_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
@@ -69,8 +70,10 @@ jobs:
             echo "$KS_BASE64" | base64 -d > "$KS"
             echo "STORE_PASSWORD=$KS_STORE_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No release keystore secret. Using temporary debug key."
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is missing. This build uses a TEMPORARY key: it cannot update an installed app signed with another key, and Google Sign-In SHA-1 will not match."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > "$KS"
             else
@@ -125,11 +128,13 @@ jobs:
             ### ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert) রিলিজ
             ${{ github.event.inputs.release_notes || 'জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুত সংযুক্ত করার জীবনরক্ষাকারী অ্যাপ।' }}
 
+            ${{ steps.keystore.outputs.signed != 'true' && '⚠️ এই বিল্ডটি অস্থায়ী কী দিয়ে সাইন করা (প্রি-রিলিজ)। আগের ইনস্টল করা অ্যাপের উপর আপডেট হবে না।' || '' }}
+
             **সংযুক্ত ফাইলসমূহ:**
             - Release APK (সরাসরি ইনস্টলযোগ্য)
             - Release AAB (Play Store-এর জন্য)
             - SHA256SUMS.txt (যাচাইকরণ)
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.keystore.outputs.signed != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

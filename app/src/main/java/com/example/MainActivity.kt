@@ -304,11 +304,20 @@ fun MainApp() {
             }
         }
 
+        // New accounts have no blood group yet: ask once so they can opt in as donors.
+        val needsBloodGroup = profile?.let { it.bloodGroup.isBlank() } == true
+        LaunchedEffect(needsBloodGroup) {
+            if (needsBloodGroup) showProfileDialog = true
+        }
+
         // Emergency Blood Notification Trigger (excludes own requests & prevents duplicates)
         LaunchedEffect(activeRequests, userLat, userLon, profile) {
             val donorLat = userLat
             val donorLon = userLon
-            val notificationsOn = profile?.notificationsEnabled ?: true
+            val myGroup = profile?.bloodGroup.orEmpty()
+            val isAvailableDonor = profile?.isAvailableDonor == true
+            val notificationsOn = (profile?.notificationsEnabled ?: true) &&
+                    isAvailableDonor && myGroup.isNotBlank()
 
             val servicePrefs = context.getSharedPreferences("blood_alert_service_prefs", Context.MODE_PRIVATE)
             val ownCreatedIds = servicePrefs.getStringSet("own_created_req_ids", emptySet()) ?: emptySet()
@@ -321,6 +330,9 @@ fun MainApp() {
                             ownCreatedIds.contains(req.requestId)
 
                     if (!isOwnRequest) {
+                        // Only alert when this donor's blood group can serve the patient
+                        if (!GeoUtils.isBloodCompatible(myGroup, req.bloodGroup)) continue
+
                         // Exclude stale requests (>30 minutes old) from triggering active alerts
                         val createdAtMillis = req.createdAt?.toDate()?.time
                         val isRecent = createdAtMillis == null || (now - createdAtMillis) <= 30 * 60 * 1000L
@@ -504,7 +516,7 @@ fun MainApp() {
                                 requestId = "test_alert_${System.currentTimeMillis()}",
                                 userId = "test_alert_system",
                                 patientName = "হাসান মাহমুদ (আইসিইউ রোগী)",
-                                bloodGroup = profile?.bloodGroup ?: "O+",
+                                bloodGroup = profile?.bloodGroup?.takeIf { it.isNotBlank() } ?: "O+",
                                 bagsCount = 2L,
                                 locationName = "ঢাকা মেডিকেল কলেজ হাসপাতাল (জরুরি সার্জারি ব্লক)",
                                 latitude = (userLat ?: 23.726) + 0.015,

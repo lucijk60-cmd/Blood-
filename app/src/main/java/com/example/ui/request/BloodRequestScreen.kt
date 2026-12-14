@@ -96,7 +96,7 @@ fun BloodRequestScreen(
     val scope = rememberCoroutineScope()
 
     var patientName by remember { mutableStateOf("") }
-    var selectedBloodGroup by remember { mutableStateOf("A+") }
+    var selectedBloodGroup by remember { mutableStateOf("") }
     var bagsCount by remember { mutableIntStateOf(1) }
     var reason by remember { mutableStateOf("") }
     var whatsappNumber by remember { mutableStateOf("") }
@@ -605,6 +605,10 @@ fun BloodRequestScreen(
                         val cleanedPhone = WhatsAppHelper.cleanPhoneNumber(whatsappNumber)
                         if (patientName.isBlank()) {
                             Toast.makeText(context, "দয়া করে রোগীর নাম লিখুন।", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (selectedBloodGroup.isBlank()) {
+                            Toast.makeText(context, "দয়া করে রোগীর রক্তের গ্রুপ নির্বাচন করুন।", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
                         if (whatsappNumber.isBlank() || cleanedPhone.length < 10) {

@@ -61,7 +61,7 @@
         <!-- Full-screen Emergency Alert Activity that pops over other apps and lock screen -->
         <activity
             android:name=".ui.alert.EmergencyAlertActivity"
-            android:exported="true"
+            android:exported="false"
             android:showOnLockScreen="true"
             android:turnScreenOn="true"
             android:showWhenLocked="true"
@@ -87,7 +87,7 @@
         <!-- Device Boot Receiver to auto-restart the alert monitor -->
         <receiver
             android:name=".service.BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

@@ -58,9 +58,9 @@ fun DonorProfileDialog(
 ) {
     val context = LocalContext.current
     var name by remember { mutableStateOf(currentProfile?.name ?: "") }
-    var bloodGroup by remember { mutableStateOf(currentProfile?.bloodGroup ?: "O+") }
+    var bloodGroup by remember { mutableStateOf(currentProfile?.bloodGroup.orEmpty()) }
     var phone by remember { mutableStateOf(currentProfile?.phone ?: "") }
-    var isAvailable by remember { mutableStateOf(currentProfile?.isAvailableDonor ?: true) }
+    var isAvailable by remember { mutableStateOf(currentProfile?.isAvailableDonor ?: false) }
     var notificationsEnabled by remember { mutableStateOf(currentProfile?.notificationsEnabled ?: true) }
     var locationName by remember { mutableStateOf(currentProfile?.locationName ?: "") }
 
@@ -264,6 +264,10 @@ fun DonorProfileDialog(
                 // Save button
                 Button(
                     onClick = {
+                        if (bloodGroup.isBlank()) {
+                            android.widget.Toast.makeText(context, "দয়া করে আপনার রক্তের গ্রুপ নির্বাচন করুন।", android.widget.Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         val updated = (currentProfile ?: UserProfile()).copy(
                             name = name.ifBlank { "রক্তদাতা" },
                             bloodGroup = bloodGroup,

@@ -173,3 +173,99 @@ test("A user cannot create a social post for another user", async () => {
     })
   );
 });
+
+test("Blood request with an invalid blood group is rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    aliceDb.collection("requests").doc("req_bad_group").set({
+      requestId: "req_bad_group",
+      userId: ALICE_UID,
+      patientName: "Patient X",
+      bloodGroup: "Z+",
+      bagsCount: 1,
+      whatsappNumber: "01711223344",
+      status: "ACTIVE",
+      createdAt: new Date(),
+    })
+  );
+});
+
+test("Blood request with an absurd bag count is rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    aliceDb.collection("requests").doc("req_bad_bags").set({
+      requestId: "req_bad_bags",
+      userId: ALICE_UID,
+      patientName: "Patient X",
+      bloodGroup: "B+",
+      bagsCount: 5000,
+      whatsappNumber: "01711223344",
+      status: "ACTIVE",
+      createdAt: new Date(),
+    })
+  );
+});
+
+test("Request owner cannot reassign the request to another user", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("requests").doc("req_own").set({
+      requestId: "req_own",
+      userId: ALICE_UID,
+      patientName: "Patient X",
+      bloodGroup: "B+",
+      bagsCount: 1,
+      whatsappNumber: "01711223344",
+      status: "ACTIVE",
+    });
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    aliceDb.collection("requests").doc("req_own").update({ userId: BOB_UID })
+  );
+});
+
+test("Social post owner cannot reassign the post to another user", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("social_posts").doc("post_own").set({
+      postId: "post_own",
+      userId: ALICE_UID,
+      caption: "hello",
+    });
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    aliceDb.collection("social_posts").doc("post_own").update({ userId: BOB_UID })
+  );
+});
+
+test("Regular users cannot read the admin list", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com" }).firestore();
+  await assertFails(aliceDb.collection("admins").get());
+});
+
+test("Super admin can read the admin list", async () => {
+  const adminDb = testEnv
+    .authenticatedContext("super_1", { email: "jabedbsjb5.ss@gmail.com" })
+    .firestore();
+  await assertSucceeds(adminDb.collection("admins").get());
+});
+
+test("App update config must use an https download link", async () => {
+  const adminDb = testEnv
+    .authenticatedContext("super_1", { email: "jabedbsjb5.ss@gmail.com" })
+    .firestore();
+  await assertFails(
+    adminDb.collection("app_config").doc("update").set({
+      latestVersionCode: 7,
+      latestVersionName: "1.6",
+      apkDownloadUrl: "http://example.com/app.apk",
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("update").set({
+      latestVersionCode: 7,
+      latestVersionName: "1.6",
+      apkDownloadUrl: "https://example.com/app.apk",
+    })
+  );
+});
