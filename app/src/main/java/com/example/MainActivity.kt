@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -58,6 +59,7 @@ import com.example.ui.chat.DonorHealthChatScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.profile.DonorProfileDialog
 import com.example.ui.request.BloodRequestScreen
+import com.example.ui.social.SocialMediaScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.EmergencyNotificationHelper
 import com.example.util.GeoUtils
@@ -352,17 +354,18 @@ fun MainApp() {
             }
         }
 
-        // BackHandler for sub-tabs
-        BackHandler(enabled = selectedTab != 0) {
+        // BackHandler for sub-tabs. Social media owns its own navigation bar.
+        BackHandler(enabled = selectedTab != 0 && selectedTab != 4) {
             selectedTab = 0
         }
 
         Scaffold(
             bottomBar = {
-                NavigationBar(
-                    containerColor = Color.White,
-                    tonalElevation = 8.dp
-                ) {
+                if (selectedTab != 4) {
+                    NavigationBar(
+                        containerColor = Color.White,
+                        tonalElevation = 8.dp
+                    ) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
@@ -440,6 +443,26 @@ fun MainApp() {
                             modifier = Modifier.testTag("nav_item_admin")
                         )
                     }
+
+                        NavigationBarItem(
+                            selected = selectedTab == 4,
+                            onClick = { selectedTab = 4 },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = "সোশ্যাল মিডিয়া",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            label = { Text("সোশ্যাল মিডিয়া", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color(0xFFC62828),
+                                selectedTextColor = Color(0xFFC62828),
+                                indicatorColor = Color(0xFFFFEBEE)
+                            ),
+                            modifier = Modifier.testTag("nav_item_social_media")
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
@@ -512,6 +535,13 @@ fun MainApp() {
                     3 -> AdminControlScreen(
                         repository = repository,
                         onBack = { selectedTab = 0 }
+                    )
+                    4 -> SocialMediaScreen(
+                        currentUserId = uid,
+                        currentEmail = currentEmail,
+                        userProfile = profile,
+                        repository = repository,
+                        onReturnToBloodHome = { selectedTab = 0 }
                     )
                 }
             }

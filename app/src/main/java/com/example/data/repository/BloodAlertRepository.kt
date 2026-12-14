@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import com.example.R
 import com.example.data.model.BloodRequest
+import com.example.data.model.SocialPost
 import com.example.data.model.UserProfile
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -65,6 +66,7 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             val existingSnapshot = docRef.get().await()
             val payload = profile.toMap().toMutableMap()
             payload["userId"] = uid
+            auth.currentUser?.email?.let { payload["email"] = it }
             if (!existingSnapshot.exists()) {
                 payload["createdAt"] = FieldValue.serverTimestamp()
             } else {
@@ -110,14 +112,13 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
                 updates["bloodGroup"] = "O+"
                 updates["hasLocation"] = false
             }
+            email?.let { updates["email"] = it }
             if (latitude != null && longitude != null) {
                 updates["latitude"] = latitude
                 updates["longitude"] = longitude
                 updates["hasLocation"] = true
                 locationName?.let { updates["locationName"] = it }
             }
-            email?.let { updates["email"] = it }
-
             docRef.set(updates, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: Exception) {
@@ -395,5 +396,37 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             .catch {
                 emit(emptyList())
             }
+    }
+
+    /** Real-time community feed for the in-app social media area. */
+    fun observeSocialPosts(): Flow<List<SocialPost>> {
+        return db.collection("social_posts")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(SocialPost::class.java)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+            .catch {
+                emit(emptyList())
+            }
+    }
+
+    /** Creates a post owned by the currently authenticated Gmail/Firebase account. */
+    suspend fun createSocialPost(post: SocialPost): Result<String> {
+        val uid = requireUserId()
+        val docRef = db.collection("social_posts").document()
+        return try {
+            val payload = post.toMap().toMutableMap()
+            payload["postId"] = docRef.id
+            payload["userId"] = uid
+            payload["createdAt"] = FieldValue.serverTimestamp()
+            payload["updatedAt"] = FieldValue.serverTimestamp()
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
     }
 }

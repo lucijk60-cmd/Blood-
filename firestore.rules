@@ -42,7 +42,8 @@ service cloud.firestore {
 
     // User profile collection
     match /users/{userId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if isSignedIn() &&
+                       (request.auth.uid == userId || isAdmin());
 
       allow create: if isSignedIn() &&
                        request.auth.uid == userId &&
@@ -72,6 +73,16 @@ service cloud.firestore {
       allow delete: if isSignedIn() &&
                        isValidId(requestId) &&
                        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Social media posts: everyone signed in can read, only the owner can create/update/delete.
+    match /social_posts/{postId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().postId == postId &&
+                       incoming().userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 
     // App Update Configuration (Managed by Super Admin / Admin)

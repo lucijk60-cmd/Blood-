@@ -140,3 +140,36 @@ test("Requester can mark their own blood request as FULFILLED", async () => {
     })
   );
 });
+
+test("Authenticated user can create a social post and another user can read it", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const postId = "post_alice_001";
+  await assertSucceeds(
+    aliceDb.collection("social_posts").doc(postId).set({
+      postId,
+      userId: ALICE_UID,
+      authorName: "Alice Rahman",
+      authorEmail: "alice@example.com",
+      caption: "রক্তদানের সচেতনতা",
+      likeCount: 0,
+      createdAt: new Date(),
+    })
+  );
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertSucceeds(bobDb.collection("social_posts").doc(postId).get());
+});
+
+test("A user cannot create a social post for another user", async () => {
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(
+    bobDb.collection("social_posts").doc("post_alice_002").set({
+      postId: "post_alice_002",
+      userId: ALICE_UID,
+      authorName: "Alice Rahman",
+      caption: "অন্যের নামে পোস্ট",
+      likeCount: 0,
+      createdAt: new Date(),
+    })
+  );
+});

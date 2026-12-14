@@ -9,6 +9,7 @@ import com.google.firebase.firestore.ServerTimestamp
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val email: String = "",
     val name: String = "",
     val bloodGroup: String = "O+",
     val phone: String? = null,
@@ -25,6 +26,7 @@ data class UserProfile(
     fun toMap(): Map<String, Any?> {
         val map = mutableMapOf<String, Any?>(
             "userId" to userId,
+            "email" to email,
             "name" to name,
             "bloodGroup" to bloodGroup,
             "isAvailableDonor" to isAvailableDonor,
