@@ -1,17 +1,19 @@
 package com.example.data.model
 
+import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+@Keep
 @IgnoreExtraProperties
 data class AppUpdateConfig(
-    val latestVersionCode: Long = 1L,
-    val latestVersionName: String = "1.0",
-    val apkDownloadUrl: String = "https://ais-pre-gxvkcnzzssukodnc4psclm-689849271941.europe-west1.run.app/BloodAlert.apk",
-    val releaseNotes: String = "জরুরি রক্তের নোটিফিকেশন ও দ্রুত হোয়াটসঅ্যাপ যোগাযোগ সুবিধা।",
+    val latestVersionCode: Long = 10L,
+    val latestVersionName: String = "1.9",
+    val apkDownloadUrl: String = "https://github.com/lucijk60-cmd/Blood-/releases/latest",
+    val releaseNotes: String = "জরুরি রক্তের নোটিফিকেশন ও দ্রুত হোয়াটসঅ্যাপ যোগাযোগ সুবিধা।",
     val forceUpdate: Boolean = false,
-    val updatedBy: String = "jabedbsjb5.ss@gmail.com",
+    val updatedBy: String = AdminUser.SUPER_ADMIN_EMAIL,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toMap(): Map<String, Any?> {

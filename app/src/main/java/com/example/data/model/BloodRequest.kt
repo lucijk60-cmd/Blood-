@@ -1,10 +1,12 @@
 package com.example.data.model
 
+import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+@Keep
 @IgnoreExtraProperties
 data class BloodRequest(
     @DocumentId val id: String = "",
@@ -28,7 +30,7 @@ data class BloodRequest(
             "userId" to userId,
             "patientName" to patientName,
             "bloodGroup" to bloodGroup,
-            "bagsCount" to bagsCount,
+            "bagsCount" to bagsCount.coerceIn(1L, 10L),
             "whatsappNumber" to whatsappNumber,
             "status" to status
         )

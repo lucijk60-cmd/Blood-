@@ -1,43 +1,54 @@
-# ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert) 🩸
+# ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert)
 
-জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুত সংযুক্ত করার জীবনরক্ষাকারী অ্যান্ড্রয়েড অ্যাপ্লিকেশন (Kotlin + Jetpack Compose + Firebase)।
+জরুরি রক্তের প্রয়োজনে ৩০ কিলোমিটার ব্যাসার্ধের মধ্যে রক্তদাতা ও রোগীর পরিবারকে দ্রুত সংযুক্ত করার নেটিভ অ্যান্ড্রয়েড অ্যাপ্লিকেশন (**Kotlin + Jetpack Compose + Firebase**)।
 
----
+## মূল বৈশিষ্ট্য
 
-## 🌐 Render.com - এ ডেপ্লয়মেন্ট সেটিংস (Static Site Settings)
+- **৩০ কিমি স্মার্ট সতর্কবার্তা:** নতুন আবেদন তৈরি হলে রক্তের গ্রুপ ও Haversine দূরত্ব মিলিয়ে নিকটস্থ সক্রিয় রক্তদাতাদের কাছে জরুরি পুশ ও ফোরগ্রাউন্ড অ্যালার্ট পৌঁছায়।
+- **গুগল সাইন-ইন (Credential Manager):** নিরাপদ প্রমাণীকরণ ও প্রোফাইল ব্যবস্থাপনা (রক্তদাতা উপলভ্যতা ও নোটিফিকেশন টগলসহ)।
+- **সরাসরি WhatsApp ও Google Maps:** প্রতিটি আবেদনে এক ট্যাপেই WhatsApp চ্যাট এবং হাসপাতালের GPS দিকনির্দেশনা।
+- **অ্যাডমিন ও সুপার অ্যাডমিন নিয়ন্ত্রণ:** হোম ব্যানার সম্পাদনা, আবেদন পর্যবেক্ষণ এবং অ্যাডমিন তালিকা ব্যবস্থাপনা।
+- **ডোনার স্বাস্থ্য পরামর্শ:** অফলাইন ক্লিনিক্যাল গাইড এবং ঐচ্ছিক Gemini API স্বাস্থ্য সহায়তা (`GEMINI_API_KEY` সেট করলে সক্রিয় হয়)।
 
-Render-এ যদি আপনার প্রজেক্টটি **Static Site** হিসেবে পাবলিশ করতে চান (ওয়েব ল্যান্ডিং ও ডাউনলোড পেইজের জন্য), তবে নিচের মানগুলো হুবহু পূরণ করুন:
+## প্রজেক্ট স্ট্রাকচার
 
-| ফিল্ডের নাম (Field Name) | কী লিখবেন (Value to Enter) | বিবরণ (Details) |
-| :--- | :--- | :--- |
-| **Root Directory** | *(খালি রাখুন / Leave Blank)* | প্রজেক্টের রুট ডিরেক্টরি থেকে ফাইল নেবে। কিছু লেখার প্রয়োজন নেই (Optional)। |
-| **Build Command** | *(খালি রাখুন / Leave Blank)* | স্ট্যাটিক সাইটের জন্য কোনো বিল্ড কমান্ডের দরকার নেই। প্রয়োজনে `echo "Ready"` দিতে পারেন। |
-| **Publish Directory** | `public` | এটি সবচেয়ে গুরুত্বপূর্ণ! এখানে `public` লিখবেন। আমাদের তৈরি করা `public/index.html` ফাইলটি লাইভ হবে। |
+- `app/` — Kotlin + Jetpack Compose অ্যান্ড্রয়েড অ্যাপ (`com.aistudio.blooddonor.alertbd`, `versionCode = 4`, `versionName = "1.3"`)
+- `firestore.rules` / `firebase-blueprint.json` / `firestore.test.js` — Firestore নিরাপত্তা নীতি ও পরীক্ষা
+- `functions/` — Firebase Cloud Functions (নতুন রক্তের আবেদন তৈরি হলে `blood_alerts` ও `blood_group_<group>` টপিকে FCM পুশ নোটিফিকেশন)
+- `public/` — Render Static Site-এর জন্য কম্প্যানিয়ন ওয়েব পোর্টাল
 
----
+## লোকাল বিল্ড ও টেস্ট
 
-## 📱 অ্যান্ড্রয়েড অ্যাপ (APK / Bundle) তৈরি করার নিয়ম
-
-এটি মূলত একটি **নেটিভ অ্যান্ড্রয়েড অ্যাপ**। আপনি এটি লোকাল বা সিআই (GitHub Actions)-এ বিল্ড করে সরাসরি আপনার মোবাইলে ইনস্টল করতে পারেন:
-
-### ১. লোকাল মেশিন থেকে APK বিল্ড:
 ```bash
-# Debug APK তৈরির জন্য:
+# ইউনিট ও Robolectric টেস্ট
+./gradlew :app:testDebugUnitTest
+
+# Debug APK তৈরি
 ./gradlew assembleDebug
 
-# আউটপুট লোকেশন:
-# app/build/outputs/apk/debug/app-debug.apk
-```
-
-### ২. প্রোডাকশন রিলিজ APK ও AAB বান্ডেল:
-```bash
-# Release APK & AAB:
+# Release APK ও AAB তৈরি (সাইনিন এনভায়রনমেন্ট ভেরিয়েবলসহ)
 ./gradlew assembleRelease bundleRelease
-
-# আউটপুট লোকেশন:
-# app/build/outputs/apk/release/
-# app/build/outputs/bundle/release/
 ```
 
-### ৩. গিটহাব রিলিজ অটোমেশন (GitHub Actions):
-প্রজেক্টে `.github/workflows/android-release.yml` কনফিগার করা আছে। গিটহাবে `v1.0.0` নামের কোনো ট্যাগ পুশ করলে অথবা অ্যাকশন মেনু থেকে "Run workflow" দিলে স্বয়ংক্রিয়ভাবে সাইনড APK তৈরি হয়ে GitHub Release-এ যোগ হয়ে যাবে।
+## GitHub Actions Secrets (CI/CD)
+
+`.github/workflows/android-ci.yml` এবং `.github/workflows/android-release.yml` চালাতে রিপোজিটরির **Settings → Secrets and variables → Actions**-এ নিচের সিক্রেটগুলো যুক্ত করুন:
+
+1. `GOOGLE_SERVICES_JSON_BASE64` — আপনার `app/google-services.json` ফাইলের Base64 এনকোডেড মান (যদি ফাইলটি রিপোতে না থাকে)।
+2. `GEMINI_API_KEY` — *(ঐচ্ছিক)* ডোনার স্বাস্থ্য চ্যাটে লাইভ AI উত্তর চালু করতে।
+3. `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` — প্রোডাকশন রিলিজ স্বাক্ষরের জন্য।
+
+> **নিরাপত্তা নোট:** পূর্বে কোনো ওয়ার্কফ্লো বা ফাইলে প্রকাশিত Firebase API key থেকে থাকলে Google Cloud Console-এ সেই key রোটেট বা Android package-এ সীমাবদ্ধ (restrict) করুন।
+
+## Firebase ও Cloud Functions ডেপ্লয়মেন্ট
+
+```bash
+firebase deploy --only firestore:rules
+cd functions && npm install && cd .. && firebase deploy --only functions
+```
+
+## Render.com স্ট্যাটিক ওয়েব পোর্টাল সেটিংস
+
+- **Root Directory:** খালি রাখুন
+- **Build Command:** খালি রাখুন
+- **Publish Directory:** `public`

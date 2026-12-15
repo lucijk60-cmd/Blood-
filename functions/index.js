@@ -339,20 +339,23 @@ exports.onEmergencyBloodRequestCreated =
         return null;
       }
 
+      const safeBags = Math.max(1, Math.min(10, Number(request.bagsCount) || 1));
+
       const baseData = {
         requestId: String(requestId),
+        userId: String(creatorUid || ""),
         patientName: String(
           request.patientName || "জরুরি রোগী"
-        ),
+        ).slice(0, 120),
         bloodGroup: patientGroup,
-        bagsCount: String(request.bagsCount || 1),
+        bagsCount: String(safeBags),
         locationName: String(
           request.locationName || "জরুরি বিভাগ / হাসপাতাল"
-        ),
+        ).slice(0, 200),
         whatsappNumber: String(
           request.whatsappNumber || ""
-        ),
-        reason: String(request.reason || ""),
+        ).slice(0, 25),
+        reason: String(request.reason || "").slice(0, 300),
         latitude: String(patientLat),
         longitude: String(patientLon),
         alertType: "EMERGENCY_BLOOD_ALERT",

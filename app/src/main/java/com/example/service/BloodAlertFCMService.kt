@@ -5,18 +5,20 @@ import android.util.Base64
 import android.util.Log
 import com.example.data.model.BloodRequest
 import com.example.util.EmergencyNotificationHelper
-import com.example.util.GeoUtils
+import com.example.util.FirestoreProvider
+import com.example.util.NotificationEligibility
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.util.Date
 
 /**
- * Handles incoming Firebase Cloud Messaging (FCM) high-priority push notifications.
- * Delivers instant blood request alerts with WhatsApp and Call buttons even when
- * the application is completely closed or running in background.
+ * Handles incoming Firebase Cloud Messaging (FCM) high-priority push notifications
+ * and keeps per-device FCM tokens synchronized in Firestore.
  */
 class BloodAlertFCMService : FirebaseMessagingService() {
 
@@ -25,9 +27,6 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         private const val PREFS_FCM = "blood_alert_fcm_prefs"
         private const val KEY_CACHED_TOKEN = "cached_fcm_token"
 
-        /**
-         * Ensures current device FCM registration token is synced to the user profile in Firestore.
-         */
         fun syncFCMTokenWithFirestore(context: Context, uid: String?) {
             if (uid.isNullOrBlank()) return
             try {
@@ -38,7 +37,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                     }
                     val token = task.result
                     if (!token.isNullOrBlank()) {
-                        saveFCMTokenToFirestore(context, uid, token)
+                        saveFCMTokenToFirestore(context.applicationContext, uid, token)
                     }
                 }
             } catch (e: Exception) {
@@ -49,33 +48,56 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         private fun saveFCMTokenToFirestore(context: Context, uid: String, token: String) {
             val prefs = context.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
             val lastToken = prefs.getString(KEY_CACHED_TOKEN, null)
-            if (lastToken == token) {
-                // Token already synced
-                return
+            val db = FirestoreProvider.get(context)
+
+            if (lastToken != token) {
+                val userDocRef = db.collection("users").document(uid)
+                userDocRef.get()
+                    .addOnSuccessListener { snapshot ->
+                        if (snapshot.exists()) {
+                            userDocRef.update(
+                                mapOf(
+                                    "fcmToken" to token,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).addOnSuccessListener {
+                                prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
+                            }.addOnFailureListener { e ->
+                                Log.w(TAG, "Could not update primary FCM token in Firestore", e)
+                            }
+                        } else {
+                            val currentUser = FirebaseAuth.getInstance().currentUser
+                            val seedData = mutableMapOf<String, Any>(
+                                "userId" to uid,
+                                "name" to (currentUser?.displayName?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "রক্তদাতা"),
+                                "bloodGroup" to "O+",
+                                "isAvailableDonor" to true,
+                                "hasLocation" to false,
+                                "notificationsEnabled" to true,
+                                "fcmToken" to token,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                            currentUser?.email?.takeIf { it.isNotBlank() }?.let { seedData["email"] = it.take(160) }
+                            userDocRef.set(seedData)
+                                .addOnSuccessListener {
+                                    prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
+                                }
+                                .addOnFailureListener { e ->
+                                    Log.w(TAG, "Could not initialize user doc with FCM token", e)
+                                }
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "Could not read user document before FCM sync", e)
+                    }
             }
 
-            val tokenData = mapOf(
-                "fcmToken" to token,
-                "userId" to uid,
-                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            )
-
-            val db = com.example.util.FirestoreProvider.get(context)
-            db.collection("users").document(uid)
-                .set(tokenData, SetOptions.merge())
-                .addOnSuccessListener {
-                    Log.i(TAG, "FCM token successfully registered in Firestore for user: $uid")
-                    prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
-                }
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "Could not update FCM token in Firestore", e)
-                }
-
-            // Keep every signed-in device token instead of allowing one phone to overwrite another.
+            // Keep every signed-in device token isolated under users/{uid}/devices/{deviceId}
             val deviceId = Base64.encodeToString(
                 token.toByteArray(Charsets.UTF_8),
                 Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-            )
+            ).take(128)
             db.collection("users").document(uid)
                 .collection("devices").document(deviceId)
                 .set(
@@ -83,7 +105,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                         "token" to token,
                         "userId" to uid,
                         "platform" to "android",
-                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        "updatedAt" to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()
                 )
@@ -95,7 +117,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.i(TAG, "New FCM Token received: $token")
+        Log.i(TAG, "New FCM Token received")
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (!uid.isNullOrBlank()) {
             saveFCMTokenToFirestore(applicationContext, uid, token)
@@ -113,36 +135,27 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         }
 
         try {
-            val requestId = data["requestId"] ?: return
-            val currentUid = FirebaseAuth.getInstance().currentUser?.uid
-            val creatorUid = data["userId"]
+            val requestId = data["requestId"]?.trim().orEmpty()
+            if (requestId.isBlank()) return
 
-            // Exclude the requester themselves
-            if (!currentUid.isNullOrBlank() && (creatorUid == currentUid || data["userId"] == currentUid)) {
-                Log.d(TAG, "FCM received for own request ($requestId). Skipping notification.")
-                return
-            }
-
-            // Exclude requests created from this device
-            val servicePrefs = getSharedPreferences("blood_alert_service_prefs", Context.MODE_PRIVATE)
-            val ownCreatedIds = servicePrefs.getStringSet("own_created_req_ids", emptySet()) ?: emptySet()
-            if (requestId in ownCreatedIds) {
-                Log.d(TAG, "FCM received for request created on this device ($requestId). Skipping.")
-                return
-            }
+            val currentUser = FirebaseAuth.getInstance().currentUser
+            val currentUid = currentUser?.uid
+            val currentEmail = currentUser?.email
+            val creatorUid = data["userId"]?.trim().orEmpty()
 
             val patientName = data["patientName"] ?: "জরুরি রক্তের প্রয়োজন"
             val bloodGroup = data["bloodGroup"] ?: "O+"
-            val bagsCount = data["bagsCount"]?.toLongOrNull() ?: 1L
+            val bagsCount = (data["bagsCount"]?.toLongOrNull() ?: 1L).coerceIn(1L, 10L)
             val locationName = data["locationName"] ?: "হাসপাতাল / স্বাস্থ্যকেন্দ্র"
             val whatsappNumber = data["whatsappNumber"] ?: ""
             val reason = data["reason"] ?: ""
             val reqLat = data["latitude"]?.toDoubleOrNull()
             val reqLon = data["longitude"]?.toDoubleOrNull()
+            val timestampMs = data["timestamp"]?.toLongOrNull()
 
             val request = BloodRequest(
                 requestId = requestId,
-                userId = creatorUid ?: "",
+                userId = creatorUid,
                 patientName = patientName,
                 bloodGroup = bloodGroup,
                 bagsCount = bagsCount,
@@ -150,46 +163,48 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 whatsappNumber = whatsappNumber,
                 reason = reason,
                 latitude = reqLat,
-                longitude = reqLon
+                longitude = reqLon,
+                status = "ACTIVE",
+                createdAt = timestampMs?.let { Timestamp(Date(it)) }
             )
 
-            // Check donor's saved location
             val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
             val savedLat = if (locPrefs.contains("last_lat")) locPrefs.getFloat("last_lat", 0f).toDouble() else null
             val savedLon = if (locPrefs.contains("last_lon")) locPrefs.getFloat("last_lon", 0f).toDouble() else null
+            val cachedGroup = locPrefs.getString("cached_blood_group", null)
+            val cachedAvailable = locPrefs.getBoolean("cached_is_available", true)
+            val cachedNotifEnabled = locPrefs.getBoolean("cached_notifications_enabled", true)
 
-            val isDonorValid = BloodAlertForegroundService.isValidCoordinate(savedLat, savedLon)
-            val isPatientValid = BloodAlertForegroundService.isValidCoordinate(reqLat, reqLon)
+            val servicePrefs = getSharedPreferences(BloodAlertForegroundService.PREFS_NAME, Context.MODE_PRIVATE)
+            val ownCreatedIds = servicePrefs.getStringSet(BloodAlertForegroundService.KEY_OWN_CREATED_IDS, emptySet()) ?: emptySet()
 
-            var distanceKm: Double? = null
-            if (isDonorValid && isPatientValid) {
-                distanceKm = GeoUtils.calculateDistanceKm(
-                    savedLat!!,
-                    savedLon!!,
-                    reqLat!!,
-                    reqLon!!
-                )
-            }
+            val eligibility = NotificationEligibility.shouldTriggerEmergencyAlert(
+                currentUserId = currentUid,
+                currentUserEmail = currentEmail,
+                donorBloodGroup = cachedGroup,
+                isAvailableDonor = cachedAvailable,
+                notificationsEnabled = cachedNotifEnabled,
+                donorLat = savedLat,
+                donorLon = savedLon,
+                request = request,
+                ownCreatedRequestIds = ownCreatedIds
+            )
 
-            // Strict 30 KM radius enforcement
-            if (distanceKm != null && distanceKm > GeoUtils.ALERT_RADIUS_KM) {
-                Log.d(TAG, "Distance $distanceKm km exceeds 30 km radius. Skipping FCM alert.")
+            if (!eligibility.shouldAlert) {
+                Log.d(TAG, "FCM alert skipped for $requestId: ${eligibility.reason}")
                 return
             }
 
-            // Atomic deduplication so Foreground Service or UI doesn't alert twice
             if (!BloodAlertForegroundService.claimAlertNotification(applicationContext, requestId)) {
                 Log.d(TAG, "Request $requestId already claimed for notification.")
                 return
             }
 
-            // Dispatch notification with direct WhatsApp and Call buttons
             EmergencyNotificationHelper.sendEmergencyAlertNotification(
                 context = applicationContext,
                 request = request,
-                distanceKm = distanceKm
+                distanceKm = eligibility.distanceKm
             )
-
         } catch (e: Exception) {
             Log.e(TAG, "Error handling FCM message", e)
         }
