@@ -29,21 +29,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CompassCalibration
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -131,9 +124,6 @@ fun SocialMediaScreen(
                             Icon(Icons.Default.CameraAlt, contentDescription = "Upload photo", tint = Cyan)
                         }
                     }
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = TextMuted)
-                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Obsidian)
             )
@@ -144,7 +134,7 @@ fun SocialMediaScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().background(Obsidian).padding(padding)) {
             if (selectedTab == 0) {
-                ForYouView(posts = posts, currentUserId = currentUserId, userProfile = userProfile, onUpload = { showComposer = true })
+                ForYouView(posts = posts, currentUserId = currentUserId, onUpload = { showComposer = true })
             } else {
                 ProfileView(profile = userProfile, email = currentEmail, posts = posts.filter { it.userId == currentUserId }, onUpload = { showComposer = true })
             }
@@ -175,13 +165,13 @@ fun SocialMediaScreen(
 }
 
 @Composable
-private fun ForYouView(posts: List<SocialPost>, currentUserId: String, userProfile: UserProfile?, onUpload: () -> Unit) {
+private fun ForYouView(posts: List<SocialPost>, currentUserId: String, onUpload: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { StoryStrip(posts = posts, userProfile = userProfile, onUpload = onUpload) }
+                item { StoryStrip(posts = posts, onUpload = onUpload) }
         item {
             Text("For You", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 2.dp))
         }
@@ -196,16 +186,13 @@ private fun ForYouView(posts: List<SocialPost>, currentUserId: String, userProfi
 }
 
 @Composable
-private fun StoryStrip(posts: List<SocialPost>, userProfile: UserProfile?, onUpload: () -> Unit) {
+private fun StoryStrip(posts: List<SocialPost>, onUpload: () -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
         item {
             StoryAvatar(name = "Add photo", imageUrl = null, isAdd = true, onClick = onUpload)
         }
         items(posts.take(8), key = { "story_${it.postId.ifBlank { it.id }}" }) { post ->
             StoryAvatar(name = post.authorName.ifBlank { "Donor" }, imageUrl = post.imageUrl, isAdd = false, onClick = {})
-        }
-        if (posts.isEmpty()) {
-            item { StoryAvatar(name = userProfile?.name ?: "Community", imageUrl = null, isAdd = false, onClick = {}) }
         }
     }
 }
@@ -245,20 +232,12 @@ private fun SocialPostCard(post: SocialPost, isMine: Boolean) {
                     Text(post.authorName.ifBlank { "Blood Donor" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(if (isMine) "You / আপনি" else "Blood Alert community", color = TextMuted, fontSize = 11.sp)
                 }
-                Icon(Icons.Default.Tune, contentDescription = "Post options", tint = TextMuted, modifier = Modifier.size(19.dp))
             }
             post.imageUrl?.let { imageUrl ->
                 AsyncImage(model = imageUrl, contentDescription = "Photo post", modifier = Modifier.fillMaxWidth().height(320.dp), contentScale = ContentScale.Crop)
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Icon(Icons.Default.Public, contentDescription = "Like", tint = Cyan, modifier = Modifier.size(22.dp))
-                    Icon(Icons.Default.Send, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(21.dp))
-                }
-                Icon(Icons.Default.BookmarkBorder, contentDescription = "Save", tint = TextMuted, modifier = Modifier.size(22.dp))
-            }
             if (post.caption.isNotBlank()) {
-                Text(post.caption, color = Color(0xFFE4E4E7), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 15.dp))
+                Text(post.caption, color = Color(0xFFE4E4E7), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(14.dp))
             }
         }
     }
@@ -271,7 +250,6 @@ private fun ProfileView(profile: UserProfile?, email: String?, posts: List<Socia
             Column {
                 Box(Modifier.fillMaxWidth().height(145.dp).background(Brush.linearGradient(listOf(Color(0xFF102A43), Color(0xFF09090B))))) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Obsidian))))
-                    IconButton(onClick = {}) { Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextMuted) }
                 }
                 Column(Modifier.padding(horizontal = 16.dp).offsetProfile()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
@@ -284,7 +262,6 @@ private fun ProfileView(profile: UserProfile?, email: String?, posts: List<Socia
                             Button(onClick = onUpload, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                                 Icon(Icons.Default.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Upload", fontSize = 11.sp)
                             }
-                            IconButton(onClick = {}, modifier = Modifier.size(35.dp).border(1.dp, BorderDark, RoundedCornerShape(12.dp)).background(CardDark, RoundedCornerShape(12.dp))) { Icon(Icons.Default.Tune, contentDescription = "Edit profile", tint = TextMuted, modifier = Modifier.size(17.dp)) }
                         }
                     }
                     Spacer(Modifier.height(9.dp))
@@ -295,7 +272,6 @@ private fun ProfileView(profile: UserProfile?, email: String?, posts: List<Socia
                         Icon(Icons.Default.LocationOn, contentDescription = null, tint = Cyan, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(3.dp)); Text(profile?.locationName ?: "Bangladesh", color = TextMuted, fontSize = 11.sp)
                     }
                     ProfileStats(posts.size, profile?.bloodGroup ?: "O+")
-                    ProfileTabs()
                 }
             }
         }
@@ -329,20 +305,6 @@ private fun ProfileStats(postCount: Int, bloodGroup: String) {
 @Composable
 private fun StatItem(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(label, color = TextMuted, fontSize = 10.sp) }
-}
-
-@Composable
-private fun ProfileTabs() {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp).border(1.dp, BorderDark, RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)), horizontalArrangement = Arrangement.SpaceEvenly) {
-        TabIcon(Icons.Default.GridView, "Posts")
-        TabIcon(Icons.Default.Image, "Photos")
-        TabIcon(Icons.Default.BookmarkBorder, "Saved")
-    }
-}
-
-@Composable
-private fun TabIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 9.dp)) { Icon(icon, contentDescription = label, tint = Cyan, modifier = Modifier.size(18.dp)); Text(label, color = TextMuted, fontSize = 9.sp) }
 }
 
 @Composable
