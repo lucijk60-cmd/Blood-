@@ -40,6 +40,19 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
+    // A like toggle by the caller: only likedBy/likeCount/updatedAt change, and likedBy
+    // gains or loses exactly the caller's own uid, with likeCount staying equal to its size.
+    function isOwnLikeChange() {
+      let oldLikes = existing().get('likedBy', []);
+      let newLikes = incoming().likedBy;
+      let added = newLikes.toSet().difference(oldLikes.toSet());
+      let removed = oldLikes.toSet().difference(newLikes.toSet());
+      return incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'likeCount', 'updatedAt']) &&
+             incoming().likeCount == newLikes.size() &&
+             ((added.hasOnly([request.auth.uid]) && removed.size() == 0) ||
+              (removed.hasOnly([request.auth.uid]) && added.size() == 0));
+    }
+
     function isValidBloodGroup(group) {
       return group in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
     }
@@ -107,9 +120,10 @@ service cloud.firestore {
                        isValidId(postId) &&
                        incoming().postId == postId &&
                        incoming().userId == request.auth.uid;
+      // Owner edits their own post; anyone signed in may only add/remove THEIR OWN like.
       allow update: if isSignedIn() &&
-                       existing().userId == request.auth.uid &&
-                       incoming().userId == existing().userId;
+                       incoming().userId == existing().userId &&
+                       (existing().userId == request.auth.uid || isOwnLikeChange());
       allow delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 

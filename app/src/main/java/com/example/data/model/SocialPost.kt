@@ -16,7 +16,10 @@ data class SocialPost(
     val imageUrl: String? = null,
     val location: String? = null,
     val tags: List<String> = emptyList(),
+    /** One of: none, vivid, warm, cool, mono (applied when the photo is displayed). */
+    val filter: String = "none",
     val likeCount: Long = 0L,
+    val likedBy: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -29,6 +32,8 @@ data class SocialPost(
         "imageUrl" to imageUrl,
         "location" to location,
         "tags" to tags,
-        "likeCount" to likeCount
+        "filter" to filter,
+        "likeCount" to likedBy.size.toLong(),
+        "likedBy" to likedBy
     )
 }

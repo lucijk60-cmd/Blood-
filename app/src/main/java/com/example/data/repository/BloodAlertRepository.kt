@@ -12,18 +12,24 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.storage.FirebaseStorage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 class BloodAlertRepository(private val db: FirebaseFirestore) {
 
+    private var appContext: Context? = null
+
     constructor(context: Context) : this(
         com.example.util.FirestoreProvider.get(context)
-    )
+    ) {
+        appContext = context.applicationContext
+    }
 
     private val auth = FirebaseAuth.getInstance()
     private val storage = FirebaseStorage.getInstance()
@@ -433,14 +439,105 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    /** Uploads a gallery-selected image to the owner's private path and returns its public download URL. */
+    /**
+     * Uploads a gallery-selected photo straight to Firebase Storage (owner's folder) and returns
+     * its download URL. The photo is shrunk to at most 1600 px / JPEG 85 first, so uploads are
+     * fast and storage stays small; if that fails the original file is uploaded instead.
+     */
     suspend fun uploadSocialImage(uri: Uri): Result<String> {
         val uid = requireUserId()
         return try {
             val fileName = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}.jpg"
             val ref = storage.reference.child("social_posts/$uid/$fileName")
-            ref.putFile(uri).await()
+            val compressed = withContext(Dispatchers.IO) { compressImage(uri) }
+            val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                .setContentType("image/jpeg")
+                .build()
+            if (compressed != null) {
+                ref.putBytes(compressed, metadata).await()
+            } else {
+                ref.putFile(uri, metadata).await()
+            }
             Result.success(ref.downloadUrl.await().toString())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun compressImage(uri: Uri, maxSide: Int = 1600, quality: Int = 85): ByteArray? {
+        val resolver = appContext?.contentResolver ?: return null
+        return try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            var bmp = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                ?: return null
+            // Respect camera rotation
+            val degrees = resolver.openInputStream(uri)?.use {
+                when (android.media.ExifInterface(it).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(bmp.width, bmp.height))
+            if (scale < 1f || degrees != 0f) {
+                val matrix = android.graphics.Matrix().apply {
+                    if (scale < 1f) postScale(scale, scale)
+                    if (degrees != 0f) postRotate(degrees)
+                }
+                bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            }
+            java.io.ByteArrayOutputStream().use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out)
+                out.toByteArray()
+            }
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** Like / unlike a post as the signed-in user. */
+    suspend fun setSocialPostLiked(postId: String, liked: Boolean): Result<Unit> {
+        val uid = requireUserId()
+        val docRef = db.collection("social_posts").document(postId)
+        return try {
+            val update = if (liked) {
+                mapOf(
+                    "likedBy" to FieldValue.arrayUnion(uid),
+                    "likeCount" to FieldValue.increment(1)
+                )
+            } else {
+                mapOf(
+                    "likedBy" to FieldValue.arrayRemove(uid),
+                    "likeCount" to FieldValue.increment(-1)
+                )
+            }
+            docRef.update(update).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Deletes the signed-in user's own post and its photo. */
+    suspend fun deleteSocialPost(post: SocialPost): Result<Unit> {
+        val uid = requireUserId()
+        if (post.userId != uid) return Result.failure(IllegalStateException("শুধু নিজের পোস্ট মোছা যায়।"))
+        return try {
+            val id = post.postId.ifBlank { post.id }
+            db.collection("social_posts").document(id).delete().await()
+            post.imageUrl?.let { url ->
+                try { storage.getReferenceFromUrl(url).delete().await() } catch (_: Exception) { }
+            }
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
