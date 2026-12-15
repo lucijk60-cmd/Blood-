@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import com.example.data.model.BloodRequest
 import com.example.util.EmergencyNotificationHelper
@@ -68,6 +69,26 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 }
                 .addOnFailureListener { e ->
                     Log.w(TAG, "Could not update FCM token in Firestore", e)
+                }
+
+            // Keep every signed-in device token instead of allowing one phone to overwrite another.
+            val deviceId = Base64.encodeToString(
+                token.toByteArray(Charsets.UTF_8),
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+            db.collection("users").document(uid)
+                .collection("devices").document(deviceId)
+                .set(
+                    mapOf(
+                        "token" to token,
+                        "userId" to uid,
+                        "platform" to "android",
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                )
+                .addOnFailureListener { e ->
+                    Log.w(TAG, "Could not save per-device FCM token", e)
                 }
         }
     }

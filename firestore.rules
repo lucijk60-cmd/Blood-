@@ -54,6 +54,11 @@ service cloud.firestore {
                        (request.auth.uid == userId || isSuperAdmin());
 
       allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+
+      // Each signed-in phone keeps its own FCM token so one device cannot overwrite another.
+      match /devices/{deviceId} {
+        allow get, list, create, update, delete: if isSignedIn() && request.auth.uid == userId;
+      }
     }
 
     // Emergency blood requests collection

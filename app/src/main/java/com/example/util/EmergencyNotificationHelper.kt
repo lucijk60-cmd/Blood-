@@ -26,7 +26,8 @@ import com.example.ui.alert.WhatsAppTrampolineActivity
  */
 object EmergencyNotificationHelper {
     private const val TAG = "EmergencyNotification"
-    const val CHANNEL_ID = "blood_donation_request_channel"
+    // Versioned channel avoids inheriting a previously disabled/low-importance channel setting.
+    const val CHANNEL_ID = "blood_donation_request_channel_v2"
     private const val CHANNEL_NAME = "জরুরি রক্তের নোটিফিকেশন"
     private const val CHANNEL_DESC = "রক্তের জন্য আবেদন করা মাত্রই তাৎক্ষণিক নোটিফিকেশন ও হোয়াটসঅ্যাপ সংযোগ।"
 

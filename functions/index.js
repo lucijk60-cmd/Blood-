@@ -191,6 +191,16 @@ async function pruneInvalidTokens(userIds) {
   }
 }
 
+/** Remove invalid device-token documents after FCM rejects them. */
+async function pruneInvalidDeviceTokens(deviceRefs) {
+  const uniqueRefs = [...new Set(deviceRefs)];
+  for (let i = 0; i < uniqueRefs.length; i += 400) {
+    const batch = db.batch();
+    uniqueRefs.slice(i, i + 400).forEach((path) => batch.delete(db.doc(path)));
+    await batch.commit();
+  }
+}
+
 /**
  * V1 Firestore trigger:
  * Triggered when requests/{requestId} is created.
@@ -264,34 +274,21 @@ exports.onEmergencyBloodRequestCreated =
         return null;
       }
 
-      // Token -> donor details.
+      // Token -> donor details. A user may have several active phones.
       const tokenInfo = new Map();
 
-      donorsSnapshot.forEach((doc) => {
+      for (const doc of donorsSnapshot.docs) {
         const donor = doc.data();
 
-        // Exclude request creator.
         if (
           (creatorUid && doc.id === creatorUid) ||
           (creatorUid && donor.userId === creatorUid)
-        ) {
-          return;
-        }
+        ) continue;
 
-        // Blood group compatibility.
-        if (
-          !isBloodCompatible(
-            donor.bloodGroup,
-            patientGroup
-          )
-        ) {
-          return;
-        }
+        if (!isBloodCompatible(donor.bloodGroup, patientGroup)) continue;
 
-        // Donor location.
         const donorCoords = extractCoordinates(donor);
-
-        if (!donorCoords) return;
+        if (!donorCoords) continue;
 
         const distance = calculateDistanceKm(
           patientLat,
@@ -299,34 +296,41 @@ exports.onEmergencyBloodRequestCreated =
           donorCoords.lat,
           donorCoords.lon
         );
+        if (distance > ALERT_RADIUS_KM) continue;
 
-        // Strict 30km radius.
-        if (distance > ALERT_RADIUS_KM) return;
+        const addToken = (tokenValue, deviceRef = null) => {
+          if (typeof tokenValue !== "string" || tokenValue.trim().length <= 10) return;
+          const token = tokenValue.trim();
+          const existing = tokenInfo.get(token);
+          if (existing) {
+            existing.userIds.push(doc.id);
+            existing.distanceKm = Math.min(existing.distanceKm, distance);
+            if (deviceRef) existing.deviceRefs.push(deviceRef);
+            else existing.legacyUserIds.push(doc.id);
+          } else {
+            tokenInfo.set(token, {
+              distanceKm: distance,
+              userIds: [doc.id],
+              legacyUserIds: deviceRef ? [] : [doc.id],
+              deviceRefs: deviceRef ? [deviceRef] : []
+            });
+          }
+        };
 
-        // FCM registration token.
-        if (
-          typeof donor.fcmToken !== "string" ||
-          donor.fcmToken.trim().length <= 10
-        ) {
-          return;
-        }
+        // Backward compatibility with the original single-token field.
+        addToken(donor.fcmToken);
 
-        const token = donor.fcmToken.trim();
-        const existing = tokenInfo.get(token);
-
-        if (existing) {
-          existing.userIds.push(doc.id);
-          existing.distanceKm = Math.min(
-            existing.distanceKm,
-            distance
-          );
-        } else {
-          tokenInfo.set(token, {
-            distanceKm: distance,
-            userIds: [doc.id]
-          });
-        }
-      });
+        // New multi-device token records.
+        const devicesSnapshot = await db
+          .collection("users")
+          .doc(doc.id)
+          .collection("devices")
+          .get();
+        devicesSnapshot.forEach((deviceDoc) => {
+          const device = deviceDoc.data() || {};
+          addToken(device.token, deviceDoc.ref.path);
+        });
+      }
 
       if (tokenInfo.size === 0) {
         console.log(
@@ -383,6 +387,7 @@ exports.onEmergencyBloodRequestCreated =
           );
 
           const invalidUserIds = [];
+          const invalidDeviceRefs = [];
 
           response.responses.forEach((result, index) => {
             if (result.success) return;
@@ -397,7 +402,8 @@ exports.onEmergencyBloodRequestCreated =
             ) {
               const [, info] = chunk[index];
 
-              invalidUserIds.push(...info.userIds);
+              invalidUserIds.push(...info.legacyUserIds);
+              invalidDeviceRefs.push(...info.deviceRefs);
             }
           });
 
@@ -407,6 +413,11 @@ exports.onEmergencyBloodRequestCreated =
             console.log(
               `Removed invalid tokens for ${invalidUserIds.length} user records.`
             );
+          }
+
+          if (invalidDeviceRefs.length > 0) {
+            await pruneInvalidDeviceTokens(invalidDeviceRefs);
+            console.log(`Removed ${invalidDeviceRefs.length} invalid device tokens.`);
           }
         } catch (error) {
           console.error(
