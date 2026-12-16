@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +60,13 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.theme.LocalAppSemanticColors
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -88,6 +94,14 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = onAuthSuccess
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -286,6 +300,48 @@ private fun FeatureRow(
     }
 }
 
+private suspend fun attemptAutoSignIn(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit
+) {
+    if (FirebaseAuth.getInstance().currentUser != null) {
+        onAuthSuccess()
+        return
+    }
+    val activity = context.findActivity() ?: return
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        ""
+    }
+    if (clientId.isBlank()) return
+
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(true)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(true)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+
+    try {
+        val result = credentialManager.getCredential(activity, request)
+        val credential = result.credential
+        if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+            FirebaseAuth.getInstance().signInWithCredential(authCredential).await()
+            onAuthSuccess()
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.d("Auth", "Silent auto sign-in skipped: ${e.message}")
+    }
+}
+
 private fun signInWithGoogle(
     context: Context,
     credentialManager: CredentialManager,
@@ -311,13 +367,34 @@ private fun signInWithGoogle(
     }
 
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
 
     scope.launch {
+        val startMs = System.currentTimeMillis()
         try {
-            val result = credentialManager.getCredential(activity, request)
+            val result = try {
+                credentialManager.getCredential(activity, primaryRequest)
+            } catch (primaryEx: Exception) {
+                if (primaryEx is CancellationException) throw primaryEx
+                val shouldTryFallback = primaryEx is NoCredentialException ||
+                    primaryEx is GetCredentialUnsupportedException ||
+                    primaryEx is GetCredentialProviderConfigurationException
+                if (!shouldTryFallback) throw primaryEx
+
+                Log.w("Auth", "Primary Google Sign-In failed (${primaryEx.javaClass.simpleName}), trying GetGoogleIdOption fallback", primaryEx)
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest)
+            }
+
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
@@ -330,11 +407,53 @@ private fun signInWithGoogle(
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled: ${e.message}")
-            onCancelled()
+            val elapsedMs = System.currentTimeMillis() - startMs
+            val rawMsg = e.message.orEmpty()
+            Log.w("Auth", "Google Sign-In cancelled or dismissed after ${elapsedMs}ms: $rawMsg", e)
+            val looksLikeConfigOrReauthError = rawMsg.contains("16") ||
+                rawMsg.contains("10") ||
+                rawMsg.contains("28444") ||
+                rawMsg.contains("reauth", ignoreCase = true) ||
+                rawMsg.contains("developer", ignoreCase = true) ||
+                rawMsg.contains("matching credential", ignoreCase = true) ||
+                rawMsg.contains("not configured", ignoreCase = true) ||
+                elapsedMs < 400L
+
+            if (looksLikeConfigOrReauthError) {
+                onError(buildReadableAuthError(e))
+            } else {
+                onCancelled()
+            }
+        } catch (e: NoCredentialException) {
+            Log.e("Auth", "No Google credential available", e)
+            onError(
+                "এই ডিভাইসে সক্রিয় Google অ্যাকাউন্ট পাওয়া যায়নি বা Google Play Services প্রস্তুত নয়। " +
+                    "ফোনের Settings > Google-এ অ্যাকাউন্ট যোগ করে আবার চেষ্টা করুন।"
+            )
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Credential Manager error: ${e.type} - ${e.message}", e)
+            onError(buildReadableAuthError(e))
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onError(e.localizedMessage ?: "সাইন ইন ব্যর্থ হয়েছে। দয়া করে পুনরায় চেষ্টা করুন।")
+            onError(buildReadableAuthError(e))
         }
+    }
+}
+
+private fun buildReadableAuthError(e: Exception): String {
+    val raw = e.message.orEmpty()
+    return when {
+        raw.contains("28444") || raw.contains("Developer console", ignoreCase = true) ||
+            raw.contains("ERROR_APP_NOT_AUTHORIZED", ignoreCase = true) || raw.contains("[10]") ->
+            "Firebase / Google Sign-In কনফিগারেশনে (SHA-1 ফিঙ্গারপ্রিন্ট বা OAuth) অমিল রয়েছে। ($raw)"
+        raw.contains("16") || raw.contains("reauth", ignoreCase = true) ||
+            raw.contains("matching credential", ignoreCase = true) ->
+            "Google অ্যাকাউন্ট যাচাই সম্পন্ন হয়নি ($raw)। ডিভাইসে Google Play Services আপডেট ও অ্যাকাউন্ট সক্রিয় আছে কিনা দেখুন, অথবা Release APK হলে Firebase-এ SHA-1 যুক্ত করুন।"
+        raw.contains("network", ignoreCase = true) || raw.contains("7:") ->
+            "ইন্টারনেট সংযোগের সমস্যার কারণে লগইন করা যায়নি। নেটওয়ার্ক যাচাই করে আবার চেষ্টা করুন।"
+        raw.isNotBlank() ->
+            "লগইন ব্যর্থ হয়েছে: $raw"
+        else ->
+            "সাইন ইন ব্যর্থ হয়েছে। দয়া করে পুনরায় চেষ্টা করুন।"
     }
 }
