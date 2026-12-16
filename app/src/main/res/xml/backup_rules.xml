@@ -6,8 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="user_location_prefs.xml" />
+    <exclude domain="sharedpref" path="blood_alert_service_prefs.xml" />
+    <exclude domain="sharedpref" path="blood_alert_fcm_prefs.xml" />
 </full-backup-content>

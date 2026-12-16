@@ -11,8 +11,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-            action == "android.intent.action.QUICKBOOT_POWERON"
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             // Android 14+ forbids starting dataSync foreground services directly from BOOT_COMPLETED;
             // closed-app alerts on Android 14+ are handled via high-priority FCM push delivery.

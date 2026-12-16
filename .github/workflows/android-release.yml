@@ -69,23 +69,13 @@ jobs:
           KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           KS="$GITHUB_WORKSPACE/my-upload-key.jks"
-          if [ -n "$KS_BASE64" ]; then
-            echo "$KS_BASE64" | base64 -d > "$KS"
-            echo "STORE_PASSWORD=$KS_STORE_PASS" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
-          else
-            echo "No release keystore secret configured; falling back to debug keystore for preview builds."
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > "$KS"
-            else
-              keytool -genkeypair -keystore "$KS" \
-                -storepass android -alias upload -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Release,O=BloodDonorAlert,C=BD"
-            fi
-            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+          if [ -z "$KS_BASE64" ] || [ -z "$KS_STORE_PASS" ] || [ -z "$KS_KEY_PASS" ]; then
+            echo "::error::Release signing secrets are required. Refusing to publish an APK/AAB signed with a debug or generated key."
+            exit 1
           fi
+          echo "$KS_BASE64" | base64 -d > "$KS"
+          echo "STORE_PASSWORD=$KS_STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
           echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
       - name: Run Unit Tests
