@@ -78,7 +78,7 @@ jobs:
           if [ -f app/google-services.json ]; then
             echo "app/google-services.json found in workspace"
           elif [ -n "$GS_JSON" ]; then
-            echo "$GS_JSON" | base64 -d > app/google-services.json
+            printf '%s' "$GS_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
             echo "app/google-services.json generated from GitHub Secret GOOGLE_SERVICES_JSON_BASE64"
           else
             echo "::error::app/google-services.json not found and secrets.GOOGLE_SERVICES_JSON_BASE64 is not configured."
