@@ -49,9 +49,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         private fun saveFCMTokenToFirestore(context: Context, uid: String, token: String) {
             val prefs = context.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
             val lastToken = prefs.getString(KEY_CACHED_TOKEN, null)
+            val lastUid = prefs.getString(KEY_CACHED_UID, null)
             val db = FirestoreProvider.get(context)
 
-            if (lastToken != token) {
+            if (lastToken != token || lastUid != uid) {
                 val userDocRef = db.collection("users").document(uid)
                 userDocRef.get()
                     .addOnSuccessListener { snapshot ->
@@ -62,7 +63,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                                     "updatedAt" to FieldValue.serverTimestamp()
                                 )
                             ).addOnSuccessListener {
-                                prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
+                                prefs.edit()
+                                    .putString(KEY_CACHED_TOKEN, token)
+                                    .putString(KEY_CACHED_UID, uid)
+                                    .apply()
                             }.addOnFailureListener { e ->
                                 Log.w(TAG, "Could not update primary FCM token in Firestore", e)
                             }
@@ -82,7 +86,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                             currentUser?.email?.takeIf { it.isNotBlank() }?.let { seedData["email"] = it.take(160) }
                             userDocRef.set(seedData)
                                 .addOnSuccessListener {
-                                    prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
+                                    prefs.edit()
+                                        .putString(KEY_CACHED_TOKEN, token)
+                                        .putString(KEY_CACHED_UID, uid)
+                                        .apply()
                                 }
                                 .addOnFailureListener { e ->
                                     Log.w(TAG, "Could not initialize user doc with FCM token", e)
@@ -170,14 +177,21 @@ class BloodAlertFCMService : FirebaseMessagingService() {
             )
 
             val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-            val savedLat = if (locPrefs.contains("last_lat")) locPrefs.getFloat("last_lat", 0f).toDouble() else null
-            val savedLon = if (locPrefs.contains("last_lon")) locPrefs.getFloat("last_lon", 0f).toDouble() else null
-            val cachedGroup = locPrefs.getString("cached_blood_group", null)
-            val cachedAvailable = locPrefs.getBoolean("cached_is_available", true)
-            val cachedNotifEnabled = locPrefs.getBoolean("cached_notifications_enabled", true)
+            val latKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "last_lat")
+            val lonKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "last_lon")
+            val groupKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_blood_group")
+            val availableKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_is_available")
+            val notifKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_notifications_enabled")
+            val ownIdsKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, BloodAlertForegroundService.KEY_OWN_CREATED_IDS)
+
+            val savedLat = if (locPrefs.contains(latKey)) locPrefs.getFloat(latKey, 0f).toDouble() else null
+            val savedLon = if (locPrefs.contains(lonKey)) locPrefs.getFloat(lonKey, 0f).toDouble() else null
+            val cachedGroup = locPrefs.getString(groupKey, null)
+            val cachedAvailable = locPrefs.getBoolean(availableKey, false)
+            val cachedNotifEnabled = locPrefs.getBoolean(notifKey, true)
 
             val servicePrefs = getSharedPreferences(BloodAlertForegroundService.PREFS_NAME, Context.MODE_PRIVATE)
-            val ownCreatedIds = servicePrefs.getStringSet(BloodAlertForegroundService.KEY_OWN_CREATED_IDS, emptySet()) ?: emptySet()
+            val ownCreatedIds = servicePrefs.getStringSet(ownIdsKey, emptySet()) ?: emptySet()
 
             val eligibility = NotificationEligibility.shouldTriggerEmergencyAlert(
                 currentUserId = currentUid,

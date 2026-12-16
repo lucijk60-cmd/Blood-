@@ -328,7 +328,10 @@ fun MainApp(
                 Context.MODE_PRIVATE
             )
             val ownCreatedIds = servicePrefs.getStringSet(
-                BloodAlertForegroundService.KEY_OWN_CREATED_IDS,
+                BloodAlertForegroundService.scopedPreferenceKey(
+                    context,
+                    BloodAlertForegroundService.KEY_OWN_CREATED_IDS
+                ),
                 emptySet()
             ) ?: emptySet()
 

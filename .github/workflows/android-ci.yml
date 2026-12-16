@@ -133,17 +133,17 @@ jobs:
         run: |
           mkdir -p dist
           if compgen -G "app/build/outputs/apk/release/*.apk" > /dev/null; then
-            cp app/build/outputs/apk/release/*.apk dist/BloodAlert-v1.9-release.apk
+            cp app/build/outputs/apk/release/*.apk dist/BloodAlert-v1.10-release.apk
           fi
           if compgen -G "app/build/outputs/apk/debug/*.apk" > /dev/null; then
-            cp app/build/outputs/apk/debug/*.apk dist/BloodAlert-v1.9.apk
+            cp app/build/outputs/apk/debug/*.apk dist/BloodAlert-v1.10.apk
           fi
           ls -la dist/
 
       - name: Upload BloodAlert APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BloodAlert-v1.9-APK
+          name: BloodAlert-v1.10-APK
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30

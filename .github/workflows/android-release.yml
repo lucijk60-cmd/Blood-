@@ -99,7 +99,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
-            echo "name=v1.9.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "name=v1.10.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Release Artifacts
