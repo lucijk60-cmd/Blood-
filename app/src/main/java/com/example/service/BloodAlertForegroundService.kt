@@ -140,14 +140,14 @@ class BloodAlertForegroundService : Service() {
                     }
 
                     val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-                    val savedLat = if (locPrefs.contains("last_lat")) locPrefs.getFloat("last_lat", 0f).toDouble() else null
-                    val savedLon = if (locPrefs.contains("last_lon")) locPrefs.getFloat("last_lon", 0f).toDouble() else null
-                    val cachedGroup = locPrefs.getString("cached_blood_group", null)
-                    val cachedAvailable = locPrefs.getBoolean("cached_is_available", true)
-                    val cachedNotifEnabled = locPrefs.getBoolean("cached_notifications_enabled", true)
+                    val savedLat = if (locPrefs.contains(scopedPreferenceKey(applicationContext, "last_lat"))) locPrefs.getFloat(scopedPreferenceKey(applicationContext, "last_lat"), 0f).toDouble() else null
+                    val savedLon = if (locPrefs.contains(scopedPreferenceKey(applicationContext, "last_lon"))) locPrefs.getFloat(scopedPreferenceKey(applicationContext, "last_lon"), 0f).toDouble() else null
+                    val cachedGroup = locPrefs.getString(scopedPreferenceKey(applicationContext, "cached_blood_group"), null)
+                    val cachedAvailable = locPrefs.getBoolean(scopedPreferenceKey(applicationContext, "cached_is_available"), false)
+                    val cachedNotifEnabled = locPrefs.getBoolean(scopedPreferenceKey(applicationContext, "cached_notifications_enabled"), true)
 
                     val ownCreatedIds = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .getStringSet(KEY_OWN_CREATED_IDS, emptySet()) ?: emptySet()
+                        .getStringSet(scopedPreferenceKey(applicationContext, KEY_OWN_CREATED_IDS), emptySet()) ?: emptySet()
 
                     for (dc in snapshots.documentChanges) {
                         if (dc.type != DocumentChange.Type.ADDED) continue
@@ -218,6 +218,11 @@ class BloodAlertForegroundService : Service() {
         const val KEY_OWN_CREATED_IDS = "own_created_req_ids"
         private const val MAX_NOTIFIED_IDS = 500
 
+        fun scopedPreferenceKey(context: Context, key: String): String {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: "anonymous"
+            return "${key}_$uid"
+        }
+
         fun isValidCoordinate(lat: Double?, lon: Double?): Boolean =
             NotificationEligibility.isValidCoordinate(lat, lon)
 
@@ -226,11 +231,11 @@ class BloodAlertForegroundService : Service() {
             if (requestId.isBlank()) return false
             return try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val ids = prefs.getStringSet(KEY_NOTIFIED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+                val ids = prefs.getStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
                 if (requestId in ids) return false
                 ids.add(requestId)
                 val limited = ids.toList().takeLast(MAX_NOTIFIED_IDS).toSet()
-                prefs.edit().putStringSet(KEY_NOTIFIED_IDS, limited).commit()
+                prefs.edit().putStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), limited).commit()
             } catch (e: Exception) {
                 Log.w(TAG, "Error claiming notification: ${e.message}")
                 true
@@ -293,8 +298,8 @@ class BloodAlertForegroundService : Service() {
             try {
                 val prefs = context.getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
                 val editor = prefs.edit()
-                    .putBoolean("cached_is_available", isAvailable)
-                    .putBoolean("cached_notifications_enabled", notificationsEnabled)
+                    .putBoolean(scopedPreferenceKey(context, "cached_is_available"), isAvailable)
+                    .putBoolean(scopedPreferenceKey(context, "cached_notifications_enabled"), notificationsEnabled)
                 if (bloodGroup != null) {
                     editor.putString(scopedPreferenceKey(context, "cached_blood_group"), bloodGroup)
                 }
