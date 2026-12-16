@@ -184,7 +184,7 @@ class BloodAlertForegroundService : Service() {
                             }
 
                             val ownCreatedIds = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                                .getStringSet(KEY_OWN_CREATED_IDS, emptySet()) ?: emptySet()
+                                .getStringSet(scopedPreferenceKey(applicationContext, KEY_OWN_CREATED_IDS), emptySet()) ?: emptySet()
                             if (req.requestId in ownCreatedIds) {
                                 Log.d(TAG, "এই ডিভাইস থেকে পোস্ট করা আবেদন (${req.requestId}), অ্যালার্ট বাতিল করা হলো।")
                                 continue
@@ -192,8 +192,10 @@ class BloodAlertForegroundService : Service() {
 
                             // Calculate distance if coordinates are available (for rich notification display)
                             val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-                            val savedLat = if (locPrefs.contains("last_lat")) locPrefs.getFloat("last_lat", 0f).toDouble() else null
-                            val savedLon = if (locPrefs.contains("last_lon")) locPrefs.getFloat("last_lon", 0f).toDouble() else null
+                            val savedLat = if (locPrefs.contains(scopedPreferenceKey(applicationContext, "last_lat"))) locPrefs.getFloat(scopedPreferenceKey(applicationContext, "last_lat"), 0f).toDouble() else null
+                            val savedLon = if (locPrefs.contains(scopedPreferenceKey(applicationContext, "last_lon"))) locPrefs.getFloat(scopedPreferenceKey(applicationContext, "last_lon"), 0f).toDouble() else null
+                            val cachedBloodGroup = locPrefs.getString(scopedPreferenceKey(applicationContext, "cached_blood_group"), null)
+                            val cachedAvailable = locPrefs.getBoolean(scopedPreferenceKey(applicationContext, "cached_is_available"), false)
 
                             val isDonorLocationValid = isValidCoordinate(savedLat, savedLon)
                             val isPatientLocationValid = isValidCoordinate(req.latitude, req.longitude)
@@ -208,8 +210,13 @@ class BloodAlertForegroundService : Service() {
                                 )
                             }
 
+                            if (!cachedAvailable || cachedBloodGroup.isNullOrBlank() ||
+                                !isDonorLocationValid || !isPatientLocationValid || calculatedDist == null ||
+                                !GeoUtils.isBloodCompatible(cachedBloodGroup, req.bloodGroup)) {
+                                continue
+                            }
                             // Enforce 30 KM radius: Only send notification if within 30 km
-                            if (calculatedDist != null && calculatedDist > GeoUtils.ALERT_RADIUS_KM) {
+                            if (calculatedDist > GeoUtils.ALERT_RADIUS_KM) {
                                 Log.d(TAG, "আবেদন (${req.requestId}) এর দূরত্ব $calculatedDist কিমি যা ৩০ কিমি সীমার বাইরে। নোটিফিকেশন বাদ দেওয়া হলো।")
                                 continue
                             }
@@ -268,6 +275,11 @@ class BloodAlertForegroundService : Service() {
         const val KEY_OWN_CREATED_IDS = "own_created_req_ids"
         private const val MAX_NOTIFIED_IDS = 500
 
+        fun scopedPreferenceKey(context: Context, key: String): String {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: "anonymous"
+            return "${key}_$uid"
+        }
+
         /**
          * Validates GPS coordinate to prevent Null Island (0.0, 0.0), NaNs, or out-of-range values.
          */
@@ -287,13 +299,13 @@ class BloodAlertForegroundService : Service() {
             if (requestId.isBlank()) return false
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val ids = prefs.getStringSet(KEY_NOTIFIED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+                val ids = prefs.getStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
 
                 if (requestId in ids) return false
 
                 ids.add(requestId)
                 val limited = ids.toList().takeLast(MAX_NOTIFIED_IDS).toSet()
-                return prefs.edit().putStringSet(KEY_NOTIFIED_IDS, limited).commit()
+                return prefs.edit().putStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), limited).commit()
             } catch (e: Exception) {
                 Log.w(TAG, "Error claiming notification: ${e.message}")
                 return true
@@ -308,11 +320,11 @@ class BloodAlertForegroundService : Service() {
             if (requestId.isBlank()) return
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val ids = prefs.getStringSet(KEY_NOTIFIED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+                val ids = prefs.getStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
                 if (requestId !in ids) {
                     ids.add(requestId)
                     val limited = ids.toList().takeLast(MAX_NOTIFIED_IDS).toSet()
-                    prefs.edit().putStringSet(KEY_NOTIFIED_IDS, limited).commit()
+                    prefs.edit().putStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), limited).commit()
                 }
             } catch (_: Exception) {}
         }
@@ -325,15 +337,15 @@ class BloodAlertForegroundService : Service() {
             if (requestId.isBlank()) return
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val ownSet = prefs.getStringSet(KEY_OWN_CREATED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+                val ownSet = prefs.getStringSet(scopedPreferenceKey(context, KEY_OWN_CREATED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
                 ownSet.add(requestId)
 
-                val notifiedSet = prefs.getStringSet(KEY_NOTIFIED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+                val notifiedSet = prefs.getStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
                 notifiedSet.add(requestId)
 
                 prefs.edit()
-                    .putStringSet(KEY_OWN_CREATED_IDS, ownSet)
-                    .putStringSet(KEY_NOTIFIED_IDS, notifiedSet)
+                    .putStringSet(scopedPreferenceKey(context, KEY_OWN_CREATED_IDS), ownSet)
+                    .putStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), notifiedSet)
                     .commit()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to record own created request: ${e.message}")
@@ -347,9 +359,9 @@ class BloodAlertForegroundService : Service() {
             try {
                 val prefs = context.getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
                 prefs.edit()
-                    .putFloat("last_lat", lat.toFloat())
-                    .putFloat("last_lon", lon.toFloat())
-                    .putLong("last_time", System.currentTimeMillis())
+                    .putFloat(scopedPreferenceKey(context, "last_lat"), lat.toFloat())
+                    .putFloat(scopedPreferenceKey(context, "last_lon"), lon.toFloat())
+                    .putLong(scopedPreferenceKey(context, "last_time"), System.currentTimeMillis())
                     .apply()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to save user location: ${e.message}")
@@ -362,9 +374,9 @@ class BloodAlertForegroundService : Service() {
         fun saveDonorProfileCache(context: Context, bloodGroup: String?, isAvailable: Boolean) {
             try {
                 val prefs = context.getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-                val editor = prefs.edit().putBoolean("cached_is_available", isAvailable)
+                val editor = prefs.edit().putBoolean(scopedPreferenceKey(context, "cached_is_available"), isAvailable)
                 if (bloodGroup != null) {
-                    editor.putString("cached_blood_group", bloodGroup)
+                    editor.putString(scopedPreferenceKey(context, "cached_blood_group"), bloodGroup)
                 }
                 editor.apply()
             } catch (_: Exception) {}

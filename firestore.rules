@@ -73,7 +73,9 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(requestId) &&
-                       (existing().userId == request.auth.uid || isAdmin());
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().requestId == requestId &&
+                       incoming().userId == existing().userId;
 
       allow delete: if isSignedIn() &&
                        isValidId(requestId) &&
@@ -87,7 +89,11 @@ service cloud.firestore {
                        isValidId(postId) &&
                        incoming().postId == postId &&
                        incoming().userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       existing().userId == request.auth.uid &&
+                       incoming().postId == postId &&
+                       incoming().userId == request.auth.uid;
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 
     // App Update Configuration (Managed by Super Admin / Admin)

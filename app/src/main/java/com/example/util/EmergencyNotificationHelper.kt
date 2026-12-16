@@ -48,7 +48,7 @@ object EmergencyNotificationHelper {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 300, 200, 300)
                 setSound(defaultSoundUri, audioAttributes)
-                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             }
 
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -164,7 +164,7 @@ object EmergencyNotificationHelper {
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
             .setSound(defaultSoundUri)

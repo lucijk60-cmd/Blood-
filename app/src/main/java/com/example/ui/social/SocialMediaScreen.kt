@@ -96,6 +96,7 @@ fun SocialMediaScreen(
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var showComposer by remember { mutableStateOf(false) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
     val posts by repository.observeSocialPosts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
@@ -120,7 +121,7 @@ fun SocialMediaScreen(
                 },
                 actions = {
                     if (selectedTab == 0) {
-                        IconButton(onClick = { showComposer = true }) {
+                        IconButton(onClick = { uploadError = null; showComposer = true }) {
                             Icon(Icons.Default.CameraAlt, contentDescription = "Upload photo", tint = Cyan)
                         }
                     }
@@ -129,7 +130,7 @@ fun SocialMediaScreen(
             )
         },
         bottomBar = {
-            SocialBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it }, onUpload = { showComposer = true }, onHome = onReturnToBloodHome)
+            SocialBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it }, onUpload = { uploadError = null; showComposer = true }, onHome = onReturnToBloodHome)
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().background(Obsidian).padding(padding)) {
@@ -143,11 +144,12 @@ fun SocialMediaScreen(
 
     if (showComposer) {
         PostComposerDialog(
-            onDismiss = { showComposer = false },
-            onPublish = { imageUri, caption ->
+            onDismiss = { if (uploadError != null) uploadError = null else showComposer = false },
+            errorMessage = uploadError,
+            onPublish = { imageUri, caption, finish ->
                 scope.launch {
-                    repository.uploadSocialImage(imageUri).onSuccess { imageUrl ->
-                        repository.createSocialPost(
+                    val result = repository.uploadSocialImage(imageUri).fold(
+                        onSuccess = { imageUrl -> repository.createSocialPost(
                             SocialPost(
                                 userId = currentUserId,
                                 authorName = userProfile?.name?.takeIf { it.isNotBlank() } ?: "Blood Donor",
@@ -155,8 +157,16 @@ fun SocialMediaScreen(
                                 caption = caption,
                                 imageUrl = imageUrl
                             )
-                        )
+                        ) },
+                        onFailure = { Result.failure(it) }
+                    )
+                    result.onSuccess {
+                        uploadError = null
                         showComposer = false
+                        finish(true)
+                    }.onFailure {
+                        uploadError = "ছবি পোস্ট করা যায়নি: ${it.localizedMessage ?: "আবার চেষ্টা করুন"}"
+                        finish(false)
                     }
                 }
             }
@@ -339,7 +349,11 @@ private fun EmptySocialState(onUpload: () -> Unit) {
 }
 
 @Composable
-private fun PostComposerDialog(onDismiss: () -> Unit, onPublish: (Uri, String) -> Unit) {
+private fun PostComposerDialog(
+    onDismiss: () -> Unit,
+    errorMessage: String?,
+    onPublish: (Uri, String, (Boolean) -> Unit) -> Unit
+) {
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
@@ -359,10 +373,11 @@ private fun PostComposerDialog(onDismiss: () -> Unit, onPublish: (Uri, String) -
                 imageUri?.let { AsyncImage(model = it, contentDescription = "Selected image", modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
                 OutlinedTextField(value = caption, onValueChange = { caption = it }, label = { Text("ক্যাপশন (ঐচ্ছিক)") }, minLines = 2, enabled = !isUploading, modifier = Modifier.fillMaxWidth())
                 Text("শুধু JPG, PNG বা WEBP ছবি • সর্বোচ্চ ১০ MB", fontSize = 11.sp, color = TextMuted)
+                errorMessage?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 12.sp) }
                 if (isUploading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Cyan); Spacer(Modifier.width(8.dp)); Text("আপলোড হচ্ছে...", color = TextMuted) }
             }
         },
-        confirmButton = { Button(onClick = { imageUri?.let { isUploading = true; onPublish(it, caption.trim()) } }, enabled = imageUri != null && !isUploading) { Text("Post / পোস্ট") } },
+        confirmButton = { Button(onClick = { imageUri?.let { isUploading = true; onPublish(it, caption.trim()) { isUploading = false } } }, enabled = imageUri != null && !isUploading) { Text("Post / পোস্ট") } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isUploading) { Text("বাতিল") } }
     )
 }

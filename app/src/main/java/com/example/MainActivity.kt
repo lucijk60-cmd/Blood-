@@ -311,9 +311,12 @@ fun MainApp() {
             val notificationsOn = profile?.notificationsEnabled ?: true
 
             val servicePrefs = context.getSharedPreferences("blood_alert_service_prefs", Context.MODE_PRIVATE)
-            val ownCreatedIds = servicePrefs.getStringSet("own_created_req_ids", emptySet()) ?: emptySet()
+            val ownCreatedIds = servicePrefs.getStringSet(
+                com.example.service.BloodAlertForegroundService.scopedPreferenceKey(context, "own_created_req_ids"),
+                emptySet()
+            ) ?: emptySet()
 
-            if (notificationsOn) {
+            if (notificationsOn && profile?.isAvailableDonor == true) {
                 val now = System.currentTimeMillis()
                 for (req in activeRequests) {
                     val isOwnRequest = req.userId == uid ||
@@ -336,8 +339,14 @@ fun MainApp() {
                             )
                         }
 
+                        if (!isDonorLocValid || !isPatientLocValid || dist == null) {
+                            continue
+                        }
+                        if (!GeoUtils.isBloodCompatible(profile?.bloodGroup.orEmpty(), req.bloodGroup)) {
+                            continue
+                        }
                         // Enforce 30 KM radius: Only notify if within 30 km
-                        if (dist != null && dist > GeoUtils.ALERT_RADIUS_KM) {
+                        if (dist > GeoUtils.ALERT_RADIUS_KM) {
                             continue
                         }
 

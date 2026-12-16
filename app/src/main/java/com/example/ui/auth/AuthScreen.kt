@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -272,7 +273,18 @@ private fun signInWithGoogle(
 
     scope.launch {
         try {
-            val result = credentialManager.getCredential(context as Activity, request)
+            var activity: Activity? = context as? Activity
+            var baseContext: Context? = context
+            while (activity == null && baseContext is ContextWrapper) {
+                baseContext = baseContext.baseContext
+                activity = baseContext as? Activity
+            }
+            val hostActivity = activity
+                ?: run {
+                    onError("Google লগইনের জন্য Activity context পাওয়া যায়নি।")
+                    return@launch
+                }
+            val result = credentialManager.getCredential(hostActivity, request)
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken

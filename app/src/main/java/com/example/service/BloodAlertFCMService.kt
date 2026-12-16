@@ -24,6 +24,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         private const val TAG = "BloodAlertFCMService"
         private const val PREFS_FCM = "blood_alert_fcm_prefs"
         private const val KEY_CACHED_TOKEN = "cached_fcm_token"
+        private const val KEY_CACHED_UID = "cached_fcm_uid"
 
         /**
          * Ensures current device FCM registration token is synced to the user profile in Firestore.
@@ -49,7 +50,8 @@ class BloodAlertFCMService : FirebaseMessagingService() {
         private fun saveFCMTokenToFirestore(context: Context, uid: String, token: String) {
             val prefs = context.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
             val lastToken = prefs.getString(KEY_CACHED_TOKEN, null)
-            if (lastToken == token) {
+            val lastUid = prefs.getString(KEY_CACHED_UID, null)
+            if (lastToken == token && lastUid == uid) {
                 // Token already synced
                 return
             }
@@ -65,7 +67,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 .set(tokenData, SetOptions.merge())
                 .addOnSuccessListener {
                     Log.i(TAG, "FCM token successfully registered in Firestore for user: $uid")
-                    prefs.edit().putString(KEY_CACHED_TOKEN, token).apply()
+                    prefs.edit()
+                        .putString(KEY_CACHED_TOKEN, token)
+                        .putString(KEY_CACHED_UID, uid)
+                        .apply()
                 }
                 .addOnFailureListener { e ->
                     Log.w(TAG, "Could not update FCM token in Firestore", e)
@@ -125,7 +130,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
 
             // Exclude requests created from this device
             val servicePrefs = getSharedPreferences("blood_alert_service_prefs", Context.MODE_PRIVATE)
-            val ownCreatedIds = servicePrefs.getStringSet("own_created_req_ids", emptySet()) ?: emptySet()
+            val ownCreatedIds = servicePrefs.getStringSet(
+                BloodAlertForegroundService.scopedPreferenceKey(this, BloodAlertForegroundService.KEY_OWN_CREATED_IDS),
+                emptySet()
+            ) ?: emptySet()
             if (requestId in ownCreatedIds) {
                 Log.d(TAG, "FCM received for request created on this device ($requestId). Skipping.")
                 return
@@ -155,8 +163,10 @@ class BloodAlertFCMService : FirebaseMessagingService() {
 
             // Check donor's saved location
             val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-            val savedLat = if (locPrefs.contains("last_lat")) locPrefs.getFloat("last_lat", 0f).toDouble() else null
-            val savedLon = if (locPrefs.contains("last_lon")) locPrefs.getFloat("last_lon", 0f).toDouble() else null
+            val savedLat = if (locPrefs.contains(BloodAlertForegroundService.scopedPreferenceKey(this, "last_lat"))) locPrefs.getFloat(BloodAlertForegroundService.scopedPreferenceKey(this, "last_lat"), 0f).toDouble() else null
+            val savedLon = if (locPrefs.contains(BloodAlertForegroundService.scopedPreferenceKey(this, "last_lon"))) locPrefs.getFloat(BloodAlertForegroundService.scopedPreferenceKey(this, "last_lon"), 0f).toDouble() else null
+            val cachedBloodGroup = locPrefs.getString(BloodAlertForegroundService.scopedPreferenceKey(this, "cached_blood_group"), null)
+            val cachedAvailable = locPrefs.getBoolean(BloodAlertForegroundService.scopedPreferenceKey(this, "cached_is_available"), false)
 
             val isDonorValid = BloodAlertForegroundService.isValidCoordinate(savedLat, savedLon)
             val isPatientValid = BloodAlertForegroundService.isValidCoordinate(reqLat, reqLon)
@@ -171,8 +181,14 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 )
             }
 
+            if (!cachedAvailable || cachedBloodGroup.isNullOrBlank() ||
+                !isDonorValid || !isPatientValid || distanceKm == null ||
+                !GeoUtils.isBloodCompatible(cachedBloodGroup, bloodGroup)) {
+                Log.d(TAG, "FCM alert skipped: donor is unavailable, incompatible, or location is invalid")
+                return
+            }
             // Strict 30 KM radius enforcement
-            if (distanceKm != null && distanceKm > GeoUtils.ALERT_RADIUS_KM) {
+            if (distanceKm > GeoUtils.ALERT_RADIUS_KM) {
                 Log.d(TAG, "Distance $distanceKm km exceeds 30 km radius. Skipping FCM alert.")
                 return
             }
