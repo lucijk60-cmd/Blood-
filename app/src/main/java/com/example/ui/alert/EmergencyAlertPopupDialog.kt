@@ -1,12 +1,10 @@
 package com.example.ui.alert
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,16 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MedicalInformation
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,28 +33,26 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.BloodRequest
+import com.example.ui.components.BloodGroupMedallion
+import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.GeoUtils
 import com.example.util.WhatsAppHelper
 
-/**
- * Standard, peaceful Blood Request Details Dialog opened when user taps a notification.
- * Completely free of loud sirens, alarms or scary warnings.
- */
 @Composable
 fun EmergencyAlertPopupDialog(
     request: BloodRequest,
@@ -76,9 +75,6 @@ fun EmergencyAlertPopupDialog(
     }
 }
 
-/**
- * Clean, modern Material 3 Blood Request Details Card (matching modern messaging apps like WhatsApp/Imo/Messenger).
- */
 @Composable
 fun EmergencyAlertCard(
     request: BloodRequest,
@@ -87,16 +83,19 @@ fun EmergencyAlertCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val semantic = LocalAppSemanticColors.current
     val bagsBengali = GeoUtils.toBengaliNumber(request.bagsCount)
 
     Card(
         modifier = modifier
+            .widthIn(max = 460.dp)
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .clickable(enabled = false) {}
             .testTag("emergency_alert_popup_dialog"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
         Column(
@@ -105,130 +104,96 @@ fun EmergencyAlertCard(
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header Row: Blood Group Icon, Title, Close Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFC62828)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = request.bloodGroup,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp
-                        )
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    BloodGroupMedallion(bloodGroup = request.bloodGroup, size = 48.dp)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "রক্তের প্রয়োজন [${request.bloodGroup}]",
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "$bagsBengali ব্যাগ রক্ত প্রয়োজন",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFC62828)
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "বন্ধ করুন",
-                        tint = Color(0xFF64748B)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Details Container
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = semantic.subtleSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "👤 রোগী: ",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = Color(0xFF334155)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AlertInfoRow(
+                        icon = Icons.Rounded.Person,
+                        label = "রোগী: ${request.patientName}"
                     )
-                    Text(
-                        text = request.patientName,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0F172A)
-                    )
-                }
 
-                if (!request.locationName.isNullOrBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = Color(0xFFC62828),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = request.locationName,
-                            fontSize = 13.sp,
-                            color = Color(0xFF334155),
-                            fontWeight = FontWeight.Medium
+                    if (!request.locationName.isNullOrBlank()) {
+                        AlertInfoRow(
+                            icon = Icons.Rounded.LocationOn,
+                            label = request.locationName,
+                            iconTint = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
 
-                if (distanceKm != null) {
-                    val travelTime = GeoUtils.getEstimatedTravelTimeBengali(distanceKm)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "📍 দূরত্ব: প্রায় ${GeoUtils.formatDistanceBengali(distanceKm)} ($travelTime)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF15803D)
+                    if (distanceKm != null) {
+                        val travelTime = GeoUtils.getEstimatedTravelTimeBengali(distanceKm)
+                        AlertInfoRow(
+                            icon = Icons.Rounded.NearMe,
+                            label = "দূরত্ব: প্রায় ${GeoUtils.formatDistanceBengali(distanceKm)} ($travelTime)",
+                            iconTint = semantic.onSuccessContainer,
+                            textColor = semantic.onSuccessContainer
                         )
                     }
-                }
 
-                if (!request.reason.isNullOrBlank()) {
-                    Text(
-                        text = "📝 কারণ: ${request.reason}",
-                        fontSize = 13.sp,
-                        color = Color(0xFF475569)
-                    )
+                    if (!request.reason.isNullOrBlank()) {
+                        AlertInfoRow(
+                            icon = Icons.Rounded.MedicalInformation,
+                            label = "কারণ: ${request.reason}"
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Action Buttons: WhatsApp & Call (just like messaging apps)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // WhatsApp Button (Primary)
                 Button(
                     onClick = {
                         WhatsAppHelper.openWhatsAppChat(
@@ -239,33 +204,42 @@ fun EmergencyAlertCard(
                             bagsCount = request.bagsCount
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = semantic.whatsappGreen,
+                        contentColor = semantic.onWhatsappGreen
+                    ),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).height(46.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                 ) {
-                    Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("WhatsApp", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("WhatsApp", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
 
-                // Call Direct Button
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${request.whatsappNumber}"))
-                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${request.whatsappNumber}")).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
                         context.startActivity(intent)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).height(46.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                 ) {
-                    Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("কল দিন", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("কল দিন", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
 
-            // Google Maps Directions Button (if coordinates present)
             if (request.latitude != null && request.longitude != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
@@ -278,41 +252,67 @@ fun EmergencyAlertCard(
                         )
                     },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Directions,
+                        imageVector = Icons.Rounded.Directions,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF1E40AF)
+                        modifier = Modifier.size(18.dp),
+                        tint = semantic.onInfoContainer
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "ম্যাপে পথনির্দেশ দেখুন",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E40AF)
+                        style = MaterialTheme.typography.labelLarge,
+                        color = semantic.onInfoContainer
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Done / Dismiss Button
             OutlinedButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(48.dp)
                     .testTag("emergency_alert_ok_button")
             ) {
                 Text(
                     text = "ঠিক আছে",
-                    color = Color(0xFF475569),
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AlertInfoRow(
+    icon: ImageVector,
+    label: String,
+    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor,
+            fontWeight = FontWeight.Medium
+        )
     }
 }

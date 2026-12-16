@@ -1,11 +1,12 @@
 package com.example.ui.social
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,36 +16,40 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CompassCalibration
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -55,6 +60,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,28 +68,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.data.model.SocialPost
 import com.example.data.model.UserProfile
 import com.example.data.repository.BloodAlertRepository
+import com.example.data.repository.SocialFeedState
+import com.example.ui.components.BloodGroupMedallion
+import com.example.ui.components.SemanticStatusBadge
+import com.example.ui.theme.LocalAppSemanticColors
+import com.example.util.GeoUtils
+import com.example.util.SafeUrlValidator
 import kotlinx.coroutines.launch
-
-private val Obsidian = Color(0xFF09090B)
-private val Charcoal = Color(0xFF121216)
-private val CardDark = Color(0xFF18181D)
-private val BorderDark = Color(0xFF29292F)
-private val TextMuted = Color(0xFFA1A1AA)
-private val Cyan = Color(0xFF00D2FF)
-private val Blue = Color(0xFF3A7BD5)
-private val Electric = Brush.linearGradient(listOf(Cyan, Blue))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,80 +98,294 @@ fun SocialMediaScreen(
     repository: BloodAlertRepository,
     onReturnToBloodHome: () -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
-    var showComposer by remember { mutableStateOf(false) }
-    var uploadError by remember { mutableStateOf<String?>(null) }
-    val posts by repository.observeSocialPosts().collectAsState(initial = emptyList())
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val semantic = LocalAppSemanticColors.current
+
+    var selectedFilter by remember { mutableIntStateOf(0) } // 0 = সকল পোস্ট, 1 = আমার পোস্ট
+    var showComposer by remember { mutableStateOf(false) }
+    var postPendingDelete by remember { mutableStateOf<SocialPost?>(null) }
+
+    val feedState by repository.observeSocialPostsState()
+        .collectAsState(initial = SocialFeedState.Loading)
 
     Scaffold(
-        containerColor = Obsidian,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Electric),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp)) }
-                        Spacer(Modifier.width(10.dp))
-                        Text(if (selectedTab == 0) "For You" else "Profile", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onReturnToBloodHome) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back to Blood Alert", tint = TextMuted)
-                    }
-                },
-                actions = {
-                    if (selectedTab == 0) {
-                        IconButton(onClick = { uploadError = null; showComposer = true }) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Upload photo", tint = Cyan)
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "রক্তদাতা কমিউনিটি",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "সচেতনতা ও রক্তদানের অভিজ্ঞতা শেয়ার করুন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Obsidian)
-            )
-        },
-        bottomBar = {
-            SocialBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it }, onUpload = { uploadError = null; showComposer = true }, onHome = onReturnToBloodHome)
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onReturnToBloodHome,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("social_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "মূল পাতায় ফিরে যান",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    },
+                    actions = {
+                        Button(
+                            onClick = { showComposer = true },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("social_new_post_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "নতুন পোস্ট",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().background(Obsidian).padding(padding)) {
-            if (selectedTab == 0) {
-                ForYouView(posts = posts, currentUserId = currentUserId, onUpload = { showComposer = true })
-            } else {
-                ProfileView(profile = userProfile, email = currentEmail, posts = posts.filter { it.userId == currentUserId }, onUpload = { showComposer = true })
+        val allPosts = (feedState as? SocialFeedState.Ready)?.posts.orEmpty()
+        val visiblePosts = remember(allPosts, selectedFilter, currentUserId) {
+            if (selectedFilter == 1) allPosts.filter { it.userId == currentUserId } else allPosts
+        }
+        val myPostCount = remember(allPosts, currentUserId) {
+            allPosts.count { it.userId == currentUserId }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Donor Community Identity Header Card
+            item {
+                CommunityProfileCard(
+                    userProfile = userProfile,
+                    email = currentEmail,
+                    myPostCount = myPostCount,
+                    onCreatePost = { showComposer = true }
+                )
+            }
+
+            // Filter Strip (All Posts vs My Posts)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedFilter == 0,
+                        onClick = { selectedFilter = 0 },
+                        label = {
+                            Text(
+                                text = "সকল পোস্ট (${GeoUtils.toBengaliNumber(allPosts.size)})",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                    FilterChip(
+                        selected = selectedFilter == 1,
+                        onClick = { selectedFilter = 1 },
+                        label = {
+                            Text(
+                                text = "আমার পোস্ট (${GeoUtils.toBengaliNumber(myPostCount)})",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+            }
+
+            when (feedState) {
+                is SocialFeedState.Loading -> {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "কমিউনিটি পোস্ট লোড হচ্ছে...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is SocialFeedState.Error -> {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = semantic.dangerContainer,
+                            border = BorderStroke(1.dp, semantic.dangerBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = semantic.onDangerContainer,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "কমিউনিটি ফিড লোড করা যায়নি",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = semantic.onDangerContainer
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = (feedState as SocialFeedState.Error).message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is SocialFeedState.Ready -> {
+                    if (visiblePosts.isEmpty()) {
+                        item {
+                            EmptyCommunityState(
+                                isMineOnly = selectedFilter == 1,
+                                onCreatePost = { showComposer = true }
+                            )
+                        }
+                    } else {
+                        items(visiblePosts, key = { it.postId.ifBlank { it.id } }) { post ->
+                            SocialPostCard(
+                                post = post,
+                                isMine = post.userId == currentUserId,
+                                onDeleteClick = { postPendingDelete = post }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 
     if (showComposer) {
         PostComposerDialog(
-            onDismiss = { if (uploadError != null) uploadError = null else showComposer = false },
-            errorMessage = uploadError,
-            onPublish = { imageUri, caption, finish ->
-                scope.launch {
-                    val result = repository.uploadSocialImage(imageUri).fold(
-                        onSuccess = { imageUrl -> repository.createSocialPost(
-                            SocialPost(
-                                userId = currentUserId,
-                                authorName = userProfile?.name?.takeIf { it.isNotBlank() } ?: "Blood Donor",
-                                authorEmail = currentEmail.orEmpty(),
-                                caption = caption,
-                                imageUrl = imageUrl
-                            )
-                        ) },
-                        onFailure = { Result.failure(it) }
-                    )
-                    result.onSuccess {
-                        uploadError = null
-                        showComposer = false
-                        finish(true)
-                    }.onFailure {
-                        uploadError = "ছবি পোস্ট করা যায়নি: ${it.localizedMessage ?: "আবার চেষ্টা করুন"}"
-                        finish(false)
+            onDismiss = { showComposer = false },
+            onPublish = { imageUri, caption ->
+                var imageUrl: String? = null
+                if (imageUri != null) {
+                    val uploadResult = repository.uploadSocialImage(imageUri)
+                    if (uploadResult.isFailure) {
+                        return@PostComposerDialog Result.failure(
+                            uploadResult.exceptionOrNull()
+                                ?: IllegalStateException("ছবি আপলোড করা যায়নি।")
+                        )
                     }
+                    imageUrl = uploadResult.getOrNull()
+                }
+                val createResult = repository.createSocialPost(
+                    SocialPost(
+                        userId = currentUserId,
+                        authorName = userProfile?.name?.takeIf { it.isNotBlank() } ?: "রক্তদাতা",
+                        authorEmail = currentEmail.orEmpty(),
+                        caption = caption,
+                        imageUrl = imageUrl,
+                        location = userProfile?.locationName?.takeIf { it.isNotBlank() }
+                    )
+                )
+                createResult.map { Unit }
+            }
+        )
+    }
+
+    postPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { postPendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("পোস্ট মুছে ফেলবেন?") },
+            text = { Text("এই কমিউনিটি পোস্টটি স্থায়ীভাবে মুছে ফেলা হবে।") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = target.postId.ifBlank { target.id }
+                        postPendingDelete = null
+                        scope.launch {
+                            repository.deleteSocialPost(id)
+                                .onSuccess {
+                                    Toast.makeText(context, "পোস্টটি মুছে ফেলা হয়েছে।", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        "মুছে ফেলা যায়নি: ${err.localizedMessage ?: "পুনরায় চেষ্টা করুন"}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("মুছে ফেলুন")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { postPendingDelete = null }) {
+                    Text("বাতিল")
                 }
             }
         )
@@ -175,209 +393,438 @@ fun SocialMediaScreen(
 }
 
 @Composable
-private fun ForYouView(posts: List<SocialPost>, currentUserId: String, onUpload: () -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+private fun CommunityProfileCard(
+    userProfile: UserProfile?,
+    email: String?,
+    myPostCount: Int,
+    onCreatePost: () -> Unit
+) {
+    val semantic = LocalAppSemanticColors.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-                item { StoryStrip(posts = posts, onUpload = onUpload) }
-        item {
-            Text("For You", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 2.dp))
-        }
-        if (posts.isEmpty()) {
-            item { EmptySocialState(onUpload) }
-        } else {
-            items(posts, key = { it.postId.ifBlank { it.id } }) { post ->
-                SocialPostCard(post = post, isMine = post.userId == currentUserId)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StoryStrip(posts: List<SocialPost>, onUpload: () -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-        item {
-            StoryAvatar(name = "Add photo", imageUrl = null, isAdd = true, onClick = onUpload)
-        }
-        items(posts.take(8), key = { "story_${it.postId.ifBlank { it.id }}" }) { post ->
-            StoryAvatar(name = post.authorName.ifBlank { "Donor" }, imageUrl = post.imageUrl, isAdd = false, onClick = {})
-        }
-    }
-}
-
-@Composable
-private fun StoryAvatar(name: String, imageUrl: String?, isAdd: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(70.dp).clickable(onClick = onClick)) {
-        Box(
-            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(if (isAdd) Electric else Brush.linearGradient(listOf(Color(0xFF7C3AED), Cyan))).padding(2.dp),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Obsidian), contentAlignment = Alignment.Center) {
-                if (!imageUrl.isNullOrBlank()) {
-                    AsyncImage(model = imageUrl, contentDescription = name, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
-                } else if (isAdd) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = Cyan, modifier = Modifier.size(27.dp))
-                } else {
-                    Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            ) {
+                BloodGroupMedallion(
+                    bloodGroup = userProfile?.bloodGroup ?: "O+",
+                    size = 46.dp,
+                    filled = true
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = userProfile?.name?.takeIf { it.isNotBlank() } ?: "রক্তদাতা",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitle = buildString {
+                        append("${GeoUtils.toBengaliNumber(myPostCount)} টি পোস্ট")
+                        userProfile?.locationName?.takeIf { it.isNotBlank() }?.let {
+                            append(" • $it")
+                        } ?: email?.takeIf { it.isNotBlank() }?.let {
+                            append(" • $it")
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
+
+            OutlinedButton(
+                onClick = onCreatePost,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EditNote,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("লিখুন", style = MaterialTheme.typography.labelLarge)
+            }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(name, color = if (isAdd) TextMuted else Color(0xFFD4D4D8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun SocialPostCard(post: SocialPost, isMine: Boolean) {
-    Card(shape = RoundedCornerShape(22.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = CardDark), modifier = Modifier.fillMaxWidth()) {
-        Column {
-            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Electric), contentAlignment = Alignment.Center) {
-                    Text(post.authorName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+private fun SocialPostCard(
+    post: SocialPost,
+    isMine: Boolean,
+    onDeleteClick: () -> Unit
+) {
+    val semantic = LocalAppSemanticColors.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = post.authorName.trim().take(1).ifBlank { "র" }.uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = post.authorName.ifBlank { "রক্তদাতা" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isMine) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                SemanticStatusBadge(
+                                    text = "আপনি",
+                                    icon = Icons.Rounded.Public,
+                                    containerColor = semantic.infoContainer,
+                                    contentColor = semantic.onInfoContainer,
+                                    borderColor = semantic.infoBorder
+                                )
+                            }
+                        }
+                        if (!post.location.isNullOrBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = post.location,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(post.authorName.ifBlank { "Blood Donor" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(if (isMine) "You / আপনি" else "Blood Alert community", color = TextMuted, fontSize = 11.sp)
+
+                if (isMine) {
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "পোস্ট মুছুন",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
-            post.imageUrl?.let { imageUrl ->
-                AsyncImage(model = imageUrl, contentDescription = "Photo post", modifier = Modifier.fillMaxWidth().height(320.dp), contentScale = ContentScale.Crop)
-            }
+
             if (post.caption.isNotBlank()) {
-                Text(post.caption, color = Color(0xFFE4E4E7), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = post.caption,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            val imageUrl = post.imageUrl?.trim()
+            if (!imageUrl.isNullOrBlank() && SafeUrlValidator.isValidHttpUrl(imageUrl, allowBlank = false)) {
+                Spacer(modifier = Modifier.height(10.dp))
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = "রক্তদাতা কমিউনিটি ছবি",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 180.dp, max = 300.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ProfileView(profile: UserProfile?, email: String?, posts: List<SocialPost>, onUpload: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp)) {
-        item {
-            Column {
-                Box(Modifier.fillMaxWidth().height(145.dp).background(Brush.linearGradient(listOf(Color(0xFF102A43), Color(0xFF09090B))))) {
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Obsidian))))
-                }
-                Column(Modifier.padding(horizontal = 16.dp).offsetProfile()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                        Box(Modifier.size(92.dp).clip(RoundedCornerShape(27.dp)).background(Electric).padding(3.dp)) {
-                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(23.dp)).background(CardDark), contentAlignment = Alignment.Center) {
-                                Text((profile?.name?.take(1) ?: "B").uppercase(), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 2.dp)) {
-                            Button(onClick = onUpload, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                                Icon(Icons.Default.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Upload", fontSize = 11.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Text(profile?.name?.takeIf { it.isNotBlank() } ?: "Blood Donor", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(email.orEmpty(), color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("রক্তদাতা ও community member • Blood Alert", color = Color(0xFFD4D4D8), fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Cyan, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(3.dp)); Text(profile?.locationName ?: "Bangladesh", color = TextMuted, fontSize = 11.sp)
-                    }
-                    ProfileStats(posts.size, profile?.bloodGroup ?: "O+")
-                }
+private fun EmptyCommunityState(
+    isMineOnly: Boolean,
+    onCreatePost: () -> Unit
+) {
+    val semantic = LocalAppSemanticColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, semantic.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = if (isMineOnly) "আপনার কোনো পোস্ট নেই" else "এখনও কোনো কমিউনিটি পোস্ট নেই",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "রক্তদানের অভিজ্ঞতা, ক্যাম্পেইন বা সচেতনতামূলক বার্তা শেয়ার করুন।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onCreatePost,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("প্রথম পোস্ট করুন")
             }
         }
-        if (posts.isEmpty()) {
-            item { EmptySocialState(onUpload) }
-        } else {
-            item {
-                Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    posts.take(3).forEach { post ->
-                        AsyncImage(model = post.imageUrl, contentDescription = "Post", modifier = Modifier.weight(1f).height(110.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun Modifier.offsetProfile(): Modifier = this.padding(top = 0.dp)
-
-@Composable
-private fun ProfileStats(postCount: Int, bloodGroup: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(17.dp)).background(CardDark).border(1.dp, BorderDark, RoundedCornerShape(17.dp)).padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        StatItem(postCount.toString(), "Posts / পোস্ট")
-        Box(Modifier.width(1.dp).height(29.dp).background(BorderDark))
-        StatItem(bloodGroup, "Blood group / রক্ত")
-        Box(Modifier.width(1.dp).height(29.dp).background(BorderDark))
-        StatItem("30 km", "Alert radius")
-    }
-}
-
-@Composable
-private fun StatItem(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(label, color = TextMuted, fontSize = 10.sp) }
-}
-
-@Composable
-private fun SocialBottomBar(selectedTab: Int, onSelect: (Int) -> Unit, onUpload: () -> Unit, onHome: () -> Unit) {
-    Surface(color = Charcoal, tonalElevation = 0.dp, modifier = Modifier.navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(72.dp).border(1.dp, Color(0x3327272F)).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            BottomNavItem(Icons.Default.Home, "Home", false, onHome)
-            BottomNavItem(Icons.Default.CompassCalibration, "For You", selectedTab == 0, { onSelect(0) })
-            Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(Electric).clickable(onClick = onUpload), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, contentDescription = "Upload", tint = Color.White, modifier = Modifier.size(29.dp)) }
-            BottomNavItem(Icons.Default.Person, "Profile", selectedTab == 1, { onSelect(1) })
-        }
-    }
-}
-
-@Composable
-private fun BottomNavItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(65.dp).clickable(onClick = onClick)) {
-        Icon(icon, contentDescription = label, tint = if (selected) Cyan else TextMuted, modifier = Modifier.size(23.dp))
-        Text(label, color = if (selected) Cyan else TextMuted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-    }
-}
-
-@Composable
-private fun EmptySocialState(onUpload: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Image, contentDescription = null, tint = Cyan, modifier = Modifier.size(50.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("No photos yet", color = Color.White, fontWeight = FontWeight.Bold)
-        Text("এখনও কোনো ছবি নেই—প্রথম ছবিটি আপলোড করুন", color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = onUpload) { Text("Upload photo", color = Cyan) }
     }
 }
 
 @Composable
 private fun PostComposerDialog(
     onDismiss: () -> Unit,
-    errorMessage: String?,
-    onPublish: (Uri, String, (Boolean) -> Unit) -> Unit
+    onPublish: suspend (Uri?, String) -> Result<Unit>
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val semantic = LocalAppSemanticColors.current
+
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> imageUri = uri }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            imageUri = uri
+            errorMessage = null
+        }
+    }
+
+    Dialog(
         onDismissRequest = { if (!isUploading) onDismiss() },
-        containerColor = CardDark,
-        titleContentColor = Color.White,
-        textContentColor = TextMuted,
-        title = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Image, contentDescription = null, tint = Cyan); Spacer(Modifier.width(8.dp)); Text("নতুন ছবি আপলোড করুন") } },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Button(onClick = { picker.launch("image/*") }, enabled = !isUploading, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(if (imageUri == null) "গ্যালারি থেকে ছবি নির্বাচন করুন" else "ছবি পরিবর্তন করুন")
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, semantic.cardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "কমিউনিটি পোস্ট তৈরি করুন",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = {
+                        caption = it
+                        errorMessage = null
+                    },
+                    label = { Text("আপনার বার্তা বা ক্যাপশন") },
+                    placeholder = { Text("যেমন: আজ ঢাকা মেডিকেলে এক ব্যাগ রক্তদান সম্পন্ন হলো।") },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !isUploading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    enabled = !isUploading,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("social_pick_image_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (imageUri == null) "ছবি যোগ করুন (ঐচ্ছিক)" else "ছবি পরিবর্তন করুন")
                 }
-                imageUri?.let { AsyncImage(model = it, contentDescription = "Selected image", modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
-                OutlinedTextField(value = caption, onValueChange = { caption = it }, label = { Text("ক্যাপশন (ঐচ্ছিক)") }, minLines = 2, enabled = !isUploading, modifier = Modifier.fillMaxWidth())
-                Text("শুধু JPG, PNG বা WEBP ছবি • সর্বোচ্চ ১০ MB", fontSize = 11.sp, color = TextMuted)
-                errorMessage?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 12.sp) }
-                if (isUploading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Cyan); Spacer(Modifier.width(8.dp)); Text("আপলোড হচ্ছে...", color = TextMuted) }
+
+                imageUri?.let { selectedUri ->
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AsyncImage(
+                            model = selectedUri,
+                            contentDescription = "নির্বাচিত ছবি",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        TextButton(
+                            onClick = { imageUri = null },
+                            enabled = !isUploading,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Text("সরান", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                Text(
+                    text = "সমর্থিত ফরম্যাট: JPG, PNG বা WEBP • সর্বোচ্চ ১০ মেগাবাইট",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (errorMessage != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = semantic.dangerContainer,
+                        border = BorderStroke(1.dp, semantic.dangerBorder)
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantic.onDangerContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !isUploading,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("বাতিল")
+                    }
+
+                    Button(
+                        onClick = {
+                            val cleanCaption = caption.trim()
+                            if (cleanCaption.isEmpty() && imageUri == null) {
+                                errorMessage = "অনুগ্রহ করে বার্তা লিখুন অথবা একটি ছবি নির্বাচন করুন।"
+                                return@Button
+                            }
+                            isUploading = true
+                            errorMessage = null
+                            scope.launch {
+                                val result = onPublish(imageUri, cleanCaption)
+                                isUploading = false
+                                result.onSuccess {
+                                    Toast.makeText(context, "পোস্ট সফলভাবে প্রকাশিত হয়েছে।", Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                }.onFailure { err ->
+                                    errorMessage = err.localizedMessage ?: "পোস্ট প্রকাশ করা যায়নি।"
+                                }
+                            }
+                        },
+                        enabled = !isUploading && (caption.isNotBlank() || imageUri != null),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("social_publish_button")
+                    ) {
+                        if (isUploading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("প্রকাশ করুন", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
-        },
-        confirmButton = { Button(onClick = { imageUri?.let { isUploading = true; onPublish(it, caption.trim()) { isUploading = false } } }, enabled = imageUri != null && !isUploading) { Text("Post / পোস্ট") } },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isUploading) { Text("বাতিল") } }
-    )
+        }
+    }
 }

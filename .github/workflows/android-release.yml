@@ -13,7 +13,7 @@ on:
 
 jobs:
   release:
-    name: Build Signed Release APK & Bundle
+    name: Test, Sign and Release APK & AAB
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -32,14 +32,19 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Make Gradle Wrapper Executable
+        run: chmod +x gradlew
+
       - name: Configure Production .env
         env:
           GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -n "$GEMINI_SECRET" ]; then
             echo "GEMINI_API_KEY=$GEMINI_SECRET" > .env
+          elif [ -f .env.example ]; then
+            cp .env.example .env
           else
-            echo "GEMINI_API_KEY=MY_GEMINI_API_KEY" > .env
+            touch .env
           fi
 
       - name: Prepare google-services.json
@@ -48,14 +53,13 @@ jobs:
           GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -f app/google-services.json ]; then
-            echo "app/google-services.json found in repository"
+            echo "app/google-services.json found in workspace"
           elif [ -n "$GS_JSON" ]; then
             echo "$GS_JSON" | base64 -d > app/google-services.json
-            echo "app/google-services.json generated from secret"
+            echo "app/google-services.json generated from GitHub Secret GOOGLE_SERVICES_JSON_BASE64"
           else
-            echo "Restoring app/google-services.json from backup configuration"
-            echo "ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiNzc2ODMyNTY1NTI1IiwKICAgICJwcm9qZWN0X2lkIjogImdlbi1sYW5nLWNsaWVudC0wNzE1MDY5MjYwIiwKICAgICJzdG9yYWdlX2J1Y2tldCI6ICJnZW4tbGFuZy1jbGllbnQtMDcxNTA2OTI2MC5maXJlYmFzZXN0b3JhZ2UuYXBwIgogIH0sCiAgImNsaWVudCI6IFsKICAgIHsKICAgICAgImNsaWVudF9pbmZvIjogewogICAgICAgICJtb2JpbGVzZGtfYXBwX2lkIjogIjE6Nzc2ODMyNTY1NTI1OmFuZHJvaWQ6ZTg2MDE5NGZiY2NkODkxZDg2ZTkxYyIsCiAgICAgICAgImFuZHJvaWRfY2xpZW50X2luZm8iOiB7CiAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby5ibG9vZGRvbm9yLmFsZXJ0YmQiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2F1dGhfY2xpZW50IjogWwogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNzc2ODMyNTY1NTI1LWdiaW5ocDJmMmlqY2FnbW1iNWo5ZjMzbjlmNG52ODE1LmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby5ibG9vZGRvbm9yLmFsZXJ0YmQiLAogICAgICAgICAgICAiY2VydGlmaWNhdGVfaGFzaCI6ICJjNGE2MDcwYjEzYWE0OWNmMjYwMTliZTYzODZiZjkwNGY4Yzc1ZWYyIgogICAgICAgICAgfQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImNsaWVudF9pZCI6ICI3NzY4MzI1NjU1MjUtNDk3ODI2ZGY5b3MxMWoxamhpdmhxYTZ0azJiNmZsa3MuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgImNsaWVudF90eXBlIjogMwogICAgICAgIH0KICAgICAgXSwKICAgICAgImFwaV9rZXkiOiBbCiAgICAgICAgewogICAgICAgICAgImN1cnJlbnRfa2V5IjogIkFJemFTeUJiRmdTTUIxbGdHanRiNDVfWXN6ZEEyckpwV1hIdHlDQSIKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJzZXJ2aWNlcyI6IHsKICAgICAgICAiYXBwaW52aXRlX3NlcnZpY2UiOiB7CiAgICAgICAgICAib3RoZXJfcGxhdGZvcm1fb2F1dGhfY2xpZW50IjogWwogICAgICAgICAgICB7CiAgICAgICAgICAgICAgImNsaWVudF9pZCI6ICI3NzY4MzI1NjU1MjUtNDk3ODI2ZGY5b3MxMWoxamhpdmhxYTZ0azJiNmZsa3MuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgICAgICJjbGllbnRfdHlwZSI6IDMKICAgICAgICAgICAgfQogICAgICAgICAgXQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0sCiAgImNvbmZpZ3VyYXRpb25fdmVyc2lvbiI6ICIxIgp9" | base64 -d > app/google-services.json
-            echo "app/google-services.json restored successfully"
+            echo "::error::app/google-services.json not found and secrets.GOOGLE_SERVICES_JSON_BASE64 is not configured."
+            exit 1
           fi
 
       - name: Prepare Signing Keystore
@@ -70,22 +74,22 @@ jobs:
             echo "STORE_PASSWORD=$KS_STORE_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KS_KEY_PASS" >> "$GITHUB_ENV"
           else
-            echo "No release keystore secret. Using temporary debug key."
+            echo "No release keystore secret configured; falling back to debug keystore for preview builds."
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > "$KS"
             else
               keytool -genkeypair -keystore "$KS" \
                 -storepass android -alias upload -keypass android \
                 -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Release,O=AIStudio,C=BD"
+                -dname "CN=Android Release,O=BloodDonorAlert,C=BD"
             fi
             echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
           fi
           echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x gradlew
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Build Release APK & AAB Bundle
         run: ./gradlew assembleRelease bundleRelease --stacktrace
@@ -105,7 +109,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
-            echo "name=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "name=v1.9.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Release Artifacts
@@ -127,7 +131,7 @@ jobs:
 
             **সংযুক্ত ফাইলসমূহ:**
             - Release APK (সরাসরি ইনস্টলযোগ্য)
-            - Release AAB (Play Store-এর জন্য)
+            - Release AAB (Google Play-এর জন্য)
             - SHA256SUMS.txt (যাচাইকরণ)
           draft: false
           prerelease: false

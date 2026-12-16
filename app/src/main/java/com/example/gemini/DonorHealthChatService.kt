@@ -1,8 +1,8 @@
 package com.example.gemini
 
-import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,6 +17,8 @@ data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
     val sender: MessageSender,
     val text: String,
+    val isLiveAi: Boolean = false,
+    val isOfflineGuide: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -25,16 +27,16 @@ enum class MessageSender {
     AI
 }
 
+data class HealthAdviceResponse(
+    val text: String,
+    val isLiveAi: Boolean,
+    val statusNote: String? = null
+)
+
 object DonorHealthChatService {
     private const val TAG = "DonorHealthChat"
     private const val PRIMARY_MODEL = "gemini-2.5-flash"
-    private const val FALLBACK_MODEL = "gemini-1.5-flash"
-
-    private const val PREFS_NAME = "donor_health_chat_prefs"
-    private const val KEY_CUSTOM_API_KEY = "custom_gemini_api_key"
-
-    @Volatile
-    private var customApiKeyInMemory: String? = null
+    private const val FALLBACK_MODEL = "gemini-2.0-flash"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -42,53 +44,58 @@ object DonorHealthChatService {
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    fun getStoredApiKey(context: Context): String {
-        customApiKeyInMemory?.takeIf { it.isNotBlank() }?.let { return it }
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_CUSTOM_API_KEY, "") ?: ""
-        if (saved.isNotBlank()) {
-            customApiKeyInMemory = saved
-            return saved
-        }
+    fun hasConfiguredApiKey(): Boolean {
         val buildKey = try {
             BuildConfig.GEMINI_API_KEY
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             ""
         }
-        return if (buildKey != "MY_GEMINI_API_KEY") buildKey else ""
-    }
-
-    fun saveCustomApiKey(context: Context, key: String) {
-        customApiKeyInMemory = key.trim()
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_CUSTOM_API_KEY, key.trim()).apply()
+        return buildKey.isNotBlank() && buildKey != "MY_GEMINI_API_KEY"
     }
 
     private const val SYSTEM_INSTRUCTION_BENGALI = """
-তুমি "ব্লাড ডোনার অ্যালার্ট" অ্যাপের একজন সহানুভূতিশীল, দায়িত্বশীল ও পেশাদার স্বাস্থ্য ও পুষ্টি বিশেষজ্ঞ এআই।
+তুমি "ব্লাড ডোনার অ্যালার্ট" অ্যাপের একজন সহানুভূতিশীল, দায়িত্বশীল ও পেশাদার স্বাস্থ্য ও পুষ্টি পরামর্শক।
 তোমার দায়িত্ব: রক্তদাতাদের রক্তদানের পূর্বে ও পরবর্তীতে সঠিক পুষ্টি, খাবার, বিশ্রাম, সুস্থতা ও রক্তের গ্রুপ সম্পর্কিত প্রমাণভিত্তিক তথ্য সহজ, সাবলীল ও স্পষ্ট বাংলায় বুঝিয়ে বলা।
 """
 
     suspend fun sendMessage(
-        context: Context,
         history: List<ChatMessage>,
         newMessage: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = getStoredApiKey(context)
-
-        // 1. If an API key is available, attempt Gemini API call
-        if (apiKey.isNotBlank() && apiKey != "MY_GEMINI_API_KEY") {
-            val geminiResult = callGeminiApi(apiKey, history, newMessage)
-            if (geminiResult.isSuccess) {
-                return@withContext geminiResult
-            }
-            Log.w(TAG, "Gemini API call failed, activating built-in medical intelligence: ${geminiResult.exceptionOrNull()?.message}")
+    ): Result<HealthAdviceResponse> = withContext(Dispatchers.IO) {
+        val buildKey = try {
+            BuildConfig.GEMINI_API_KEY
+        } catch (_: Exception) {
+            ""
         }
 
-        // 2. Intelligent, genuine, built-in Bengali Medical Assistant fallback
-        // Ensures user NEVER gets a blocking error and always receives a real, helpful answer!
-        val expertReply = generateExpertMedicalReply(newMessage)
-        Result.success(expertReply)
+        if (buildKey.isNotBlank() && buildKey != "MY_GEMINI_API_KEY") {
+            val geminiResult = callGeminiApi(buildKey, history, newMessage)
+            if (geminiResult.isSuccess) {
+                return@withContext Result.success(
+                    HealthAdviceResponse(
+                        text = geminiResult.getOrThrow(),
+                        isLiveAi = true
+                    )
+                )
+            }
+            val errMsg = geminiResult.exceptionOrNull()?.localizedMessage ?: "সার্ভার সংযোগ ব্যর্থ"
+            Log.w(TAG, "Live Gemini request failed: $errMsg")
+            return@withContext Result.success(
+                HealthAdviceResponse(
+                    text = getOfflineDonationGuide(newMessage),
+                    isLiveAi = false,
+                    statusNote = "লাইভ এআই সার্ভিসে সাময়িক সংযোগ পাওয়া যায়নি ($errMsg)। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"
+                )
+            )
+        }
+
+        Result.success(
+            HealthAdviceResponse(
+                text = getOfflineDonationGuide(newMessage),
+                isLiveAi = false,
+                statusNote = "বর্তমানে অফলাইন রক্তদান স্বাস্থ্য নির্দেশিকা চালু রয়েছে।"
+            )
+        )
     }
 
     private fun callGeminiApi(
@@ -133,9 +140,14 @@ object DonorHealthChatService {
             val body = requestJson.toString().toRequestBody(mediaType)
             val models = listOf(PRIMARY_MODEL, FALLBACK_MODEL)
 
+            var lastError = "কোনো উত্তর পাওয়া যায়নি"
             for (model in models) {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-                val request = Request.Builder().url(url).post(body).build()
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", apiKey)
+                    .post(body)
+                    .build()
 
                 client.newCall(request).execute().use { response ->
                     val respBody = response.body?.string() ?: ""
@@ -152,126 +164,102 @@ object DonorHealthChatService {
                                 }
                             }
                         }
+                    } else {
+                        lastError = "HTTP ${response.code}"
                     }
                 }
             }
-            Result.failure(RuntimeException("Gemini response was empty"))
+            Result.failure(RuntimeException(lastError))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     /**
-     * Built-in Comprehensive Bengali Medical & Blood Donation Intelligence Engine.
-     * Provides instant, accurate, compassionate, and actionable answers to any health query.
+     * Clearly-labeled curated offline Bengali Blood Donation Health & Nutrition Guide.
      */
-    fun generateExpertMedicalReply(query: String): String {
+    fun getOfflineDonationGuide(query: String): String {
         val q = query.trim().lowercase()
 
-        // 1. Casual greetings & acknowledgments
         if (q in listOf("ho", "হাঁ", "জি", "হ্যালো", "হাই", "hello", "hi", "hey", "সালাম", "আসসালামু আলাইকুম", "কেমন আছেন", "ধন্যবাদ", "ok", "ঠিক আছে", "yes")) {
-            return "আসসালামু আলাইকুম! রক্তদান সম্পর্কিত স্বাস্থ্য পরামর্শ কেন্দ্রে আপনাকে স্বাগতম। রক্তদানের পর পুষ্টি, খাদ্যতালিকা, শারীরিক যত্ন, রক্তের গ্রুপ বা রক্তদানের নিয়ম নিয়ে আপনার যেকোনো প্রশ্ন করুন। আমি এখনই বিস্তারিত উত্তর দেব।"
+            return "আসসালামু আলাইকুম! রক্তদান স্বাস্থ্য ও পুষ্টি নির্দেশিকায় আপনাকে স্বাগতম। রক্তদানের পর খাবার, বিশ্রাম, দুর্বলতা সামলানো, যোগ্যতা বা রক্তের গ্রুপ ম্যাচিং নিয়ে নিচের প্রশ্নগুলো জিজ্ঞেস করতে পারেন।"
         }
 
-        // 2. Nutrition and food after donation
-        if (q.contains("খাব") || q.contains("খাবার") || q.contains("ডায়েট") || q.contains("পুষ্টি") || q.contains("ফল") || q.contains("পানি") || q.contains("food") || q.contains("diet")) {
-            return """রক্তদানের পর দ্রুত শরীর চাঙ্গা ও রক্তকণিকা পুনরুদ্ধারের জন্য এই খাবারগুলো অত্যন্ত জরুরি:
+        if (q.contains("খাব") || q.contains("খাবার") || q.contains("ডায়েট") || q.contains("পুষ্টি") || q.contains("ফল") || q.contains("পানি") || q.contains("আয়রন") || q.contains("food") || q.contains("diet")) {
+            return """রক্তদানের পর শরীর দ্রুত পুনরুদ্ধারের জন্য করণীয় খাদ্যতালিকা:
 
-১. প্রচুর তরল পানীয়:
-   - রক্তদানের পর অন্তত ৩-৪ গ্লাস পানি, ওরাল স্যালাইন, ডাবের পানি বা তাজা ফলের জুস পান করুন। এটি রক্তচাপ দ্রুত স্বাভাবিক রাখে।
+১. পর্যাপ্ত তরল পানীয়:
+   - অন্তত ৩ থেকে ৪ গ্লাস বিশুদ্ধ পানি, ডাবের পানি, ওরাল স্যালাইন বা তাজা ফলের রস পান করুন।
 
 ২. আয়রনসমৃদ্ধ খাবার:
-   - কচু শাক, লাল শাক, পালং শাক, মসুর ডাল, মটরশুঁটি, ডিমের কুসুম, কলিজা এবং লাল মাংস।
+   - লাল শাক, কচু শাক, পালং শাক, মসুর ডাল, ডিমের কুসুম, কলিজা ও চর্বিহীন মাংস।
 
 ৩. ভিটামিন-সি যুক্ত ফল:
-   - লেবু, আমলকী, পেয়ারা, কমলা বা মাল্টা। ভিটামিন-সি উদ্ভিজ্জ খাদ্য থেকে রক্তে দ্রুত আয়রন শোষণ করতে সহায়তা করে।
+   - লেবু, আমলকী, পেয়ারা, কমলা বা মাল্টা উদ্ভিজ্জ খাবার থেকে আয়রন শোষণে সাহায্য করে।
 
-৪. যা এড়িয়ে চলবেন:
-   - খাবার খাওয়ার সঙ্গে সঙ্গে চা বা কফি পান করবেন না, কারণ এতে থাকা ট্যানিন আয়রন শোষণে বাধা দেয়।
-
-(মনে রাখবেন: সাধারণ লোহিত রক্তকণিকা পুনরায় তৈরি হতে ৪ থেকে ৮ সপ্তাহ সময় লাগে, তাই নিয়মিত পুষ্টিকর খাদ্য গ্রহণ করুন)।"""
+৪. সতর্কতা:
+   - মূল খাবারের পরপরই চা বা কফি পান করা এড়িয়ে চলুন, কারণ এটি আয়রন শোষণে বাধা দেয়।"""
         }
 
-        // 3. Weakness, dizziness, side effects
         if (q.contains("দুর্বল") || q.contains("মাথা ঘোরে") || q.contains("মাথা ঘোরা") || q.contains("ক্লান্ত") || q.contains("বমি") || q.contains("অসুস্থ") || q.contains("weak") || q.contains("dizzy")) {
-            return """রক্তদানের পর সাময়িক মাথা ঘোরা বা হালকা দুর্বলতা অনুভব করা সম্পূর্ণ স্বাভাবিক। এটি সামলাতে নিচের পদক্ষেপ নিন:
+            return """রক্তদানের পর সাময়িক মাথা ঘোরা বা হালকা দুর্বলতা হলে করণীয়:
 
-১. অবিলম্বে বসে পড়ুন বা শুয়ে পড়ুন:
-   - দাঁড়িয়ে থাকবেন না। পা দুটি বালিশ বা কিছুটা উঁচু স্থানে রেখে শুয়ে থাকুন যাতে মস্তিষ্কে রক্ত সঞ্চালন বাড়ে।
+১. অবিলম্বে বসে বা শুয়ে পড়ুন এবং পা দুটি কিছুটা উঁচুতে রাখুন।
+২. গ্লুকোজ পানি, ওরাল স্যালাইন বা ফলের জুস ধীরে ধীরে পান করুন।
+৩. চোখে-মুখে ঠাণ্ডা পানির ঝাপটা দিন এবং অন্তত ১৫–২০ মিনিট বিশ্রাম নিন।
 
-২. মিষ্টিযুক্ত পানীয় পান করুন:
-   - এক গ্লাস গ্লুকোজ পানি, ফলের জুস বা স্যালাইন ধীরে ধীরে পান করুন।
-
-৩. গভীর শ্বাস নিন:
-   - চোখে-মুখে সামান্য ঠাণ্ডা পানির ঝাপটা দিন এবং ১৫-২০ মিনিট পুরোপুরি বিশ্রাম নিন।
-
-⚠️ সতর্কবার্তা: যদি ১ ঘণ্টার বেশি সময় অতিরিক্ত মাথা ঘোরা, বুকে ধড়ফড় বা তীব্র শ্বাসকষ্ট থাকে, তবে কালবিলম্ব না করে নিকটস্থ হাসপাতালে বা চিকিৎসকের পরামর্শ নিন।"""
+সতর্কতা: ১ ঘণ্টার বেশি সময় মাথা ঘোরা, বুকে ব্যথা বা তীব্র শ্বাসকষ্ট থাকলে দ্রুত নিকটস্থ চিকিৎসকের শরণাপন্ন হোন।"""
         }
 
-        // 4. Rest & physical activities
         if (q.contains("বিশ্রাম") || q.contains("ব্যায়াম") || q.contains("কাজ") || q.contains("ভারী") || q.contains("gym") || q.contains("rest")) {
-            return """রক্তদানের পর বিশ্রাম ও দৈনন্দিন কাজের সঠিক নিয়মাবলী:
+            return """রক্তদানের পর বিশ্রাম ও দৈনন্দিন কাজের নিয়ম:
 
-১. রক্তদানের ঠিক পর: অন্তত ১৫-২০ মিনিট বেডে শুয়ে বা সোফায় বসে বিশ্রাম নিন। দ্রুত উঠে দাঁড়াবেন না।
-২. পরবর্তী ২৪ ঘণ্টা: কোনো প্রকার ভারী ওজন তোলা, জিম বা অতিরিক্ত শারীরিক পরিশ্রম থেকে বিরত থাকুন।
-৩. পর্যাপ্ত ঘুম: রাতে অন্তত ৭-৮ ঘণ্টা শান্তির ঘুম নিশ্চিত করুন।
-৪. সুই ফোটার স্থান: রক্ত নেওয়ার স্থানের ব্যান্ডেজ বা তুলা অন্তত ৪-৫ ঘণ্টা রাখুন যাতে কোনো অভ্যন্তরীণ রক্তপাত না হয়।"""
+১. রক্তদান শেষেই অন্তত ১৫–২০ মিনিট পর্যবেক্ষণে বিশ্রাম নিন।
+২. পরবর্তী ২৪ ঘণ্টা ভারী ওজন তোলা, জিম বা অতিরিক্ত শারীরিক পরিশ্রম এড়িয়ে চলুন।
+৩. রাতে ৭–৮ ঘণ্টা পর্যাপ্ত ঘুম নিশ্চিত করুন।
+৪. ব্যান্ডেজ বা তুলা অন্তত ৪–৫ ঘণ্টা রাখুন।"""
         }
 
-        // 5. Donation interval / Frequency
         if (q.contains("কতদিন") || q.contains("কবে") || q.contains("সময়") || q.contains("মাস") || q.contains("কত দিন") || q.contains("interval") || q.contains("frequency")) {
-            return """রক্তদানের সঠিক বিরতি বা সময়ের নিয়ম:
+            return """রক্তদানের নিরাপদ বিরতি:
 
-• সুস্থ পুরুষ রক্তদাতারা: প্রতি ৩ মাস (৯০ দিন) পর পর রক্তদান করতে পারেন।
-• সুস্থ নারী রক্তদাতারা: প্রতি ৪ মাস (১২০ দিন) পর পর রক্তদান করতে পারেন।
-• প্লেটলেট দান (Apheresis): প্রতি ১৫ দিন পর পর নিরাপদে দান করা যায়।
-
-রক্তদানের পর শরীর মাত্র ২৪-৪৮ ঘণ্টায় রক্তের তরল অংশ (প্লাজমা) পূরণ করে ফেলে, এবং কয়েক সপ্তাহের মধ্যে সম্পূর্ণ লোহিত রক্তকণিকা প্রতিস্থাপিত হয়ে যায়।"""
+• পুরুষ রক্তদাতা: প্রতি ৩ মাস (৯০ দিন) পর পর।
+• নারী রক্তদাতা: প্রতি ৪ মাস (১২০ দিন) পর পর।
+• প্লেটলেট দান: চিকিৎসকের পরামর্শে প্রতি ১৫ দিন পর পর।"""
         }
 
-        // 6. Eligibility / Requirements
         if (q.contains("কে রক্ত") || q.contains("যোগ্যতা") || q.contains("ওজন") || q.contains("বয়স") || q.contains("নিয়ম") || q.contains("eligib")) {
-            return """রক্তদানের প্রাথমিক যোগ্যতা ও শর্তাবলী:
+            return """রক্তদানের প্রাথমিক যোগ্যতা:
 
 ১. বয়স: ১৮ থেকে ৬০ বছর।
-২. ওজন: পুরুষদের ক্ষেত্রে অন্তত ৫০ কেজি এবং নারীদের অন্তত ৪৫ কেজি।
-৩. রক্তচাপ: স্বাভাবিক (সিস্টোলিক ১০০-১৪০ এবং ডায়াস্টোলিক ৬০-৯০)।
-৪. হিমোগ্লোবিনের মাত্রা: রক্তদাতার হিমোগ্লোবিন অন্তত ১২.৫ গ্রাম/ডেসিলিটার হতে হবে।
-৫. তাপমাত্রা ও স্বাস্থ্য: জ্বর, সর্দি, বা সংক্রমণমুক্ত থাকতে হবে।
-৬. অ্যান্টিবায়োটিক: কোনো অ্যান্টিবায়োটিক চললে তা শেষ হওয়ার পর অন্তত ৭-১৪ দিন অপেক্ষা করতে হবে।"""
+২. ওজন: পুরুষ অন্তত ৫০ কেজি, নারী অন্তত ৪৫ কেজি।
+৩. হিমোগ্লোবিন: অন্তত ১২.৫ গ্রাম/ডেসিলিটার।
+৪. সংক্রমণমুক্ত অবস্থা: জ্বর, সর্দি বা অ্যান্টিবায়োটিক চলাকালীন রক্তদান করা যাবে না।"""
         }
 
-        // 7. Blood Groups & Compatibility
-        if (q.contains("গ্রুপ") || q.contains("পজিটিভ") || q.contains("নেগেটিভ") || q.contains("a+") || q.contains("b+") || q.contains("o+") || q.contains("ab+") || q.contains("blood group")) {
-            return """রক্তের গ্রুপ ও ম্যাচিং নির্দেশিকা:
+        if (q.contains("গ্রুপ") || q.contains("পজিটিভ") || q.contains("নেগেটিভ") || q.contains("ম্যাচিং") || q.contains("blood group")) {
+            return """রক্তের গ্রুপ ম্যাচিং নির্দেশিকা:
 
-• O নেগেটিভ (O-): 'সার্বজনীন দাতা' (Universal Donor) — যেকোনো গ্রুপের রোগীকে রক্ত দিতে পারে।
-• AB পজিটিভ (AB+): 'সার্বজনীন গ্রহীতা' (Universal Recipient) — যেকোনো গ্রুপের কাছ থেকে রক্ত নিতে পারে।
-• O পজিটিভ (O+): দিতে পারবে O+, A+, B+, AB+ কে; নিতে পারবে O+ ও O- থেকে।
-• A পজিটিভ (A+): দিতে পারবে A+ ও AB+ কে; নিতে পারবে A+, A-, O+, O- থেকে।
-• B পজিটিভ (B+): দিতে পারবে B+ ও AB+ কে; নিতে পারবে B+, B-, O+, O- থেকে।
-
-আপনার রক্তের গ্রুপ জানতে বা ডোনার খুঁজতে অ্যাপের 'মূল পাতা' বা 'রক্তের আবেদন' সুবিধা ব্যবহার করুন।"""
+• O- (নেগেটিভ): সার্বজনীন দাতা — সকল গ্রুপের রোগীকে দিতে পারেন।
+• AB+ (পজিটিভ): সার্বজনীন গ্রহীতা — সকল গ্রুপের কাছ থেকে নিতে পারেন।
+• পজিটিভ গ্রুপের রোগী (+ বা - উভয় থেকেই রক্ত নিতে পারেন, মূল গ্রুপ ম্যাচ সাপেক্ষে); নেগেটিভ গ্রুপের রোগী কেবল নেগেটিভ গ্রুপ থেকেই রক্ত নিতে পারেন।"""
         }
 
-        // 8. Urgent Request Help
-        if (q.contains("জরুরি") || q.contains("রক্ত চাই") || q.contains("রক্ত লাগবে") || q.contains("রোগী") || q.contains("urgent") || q.contains("need blood")) {
-            return """জরুরি রক্তের প্রয়োজন হলে এই অ্যাপের মাধ্যমে এখনই ব্যবস্থা নিন:
+        if (q.contains("জরুরি") || q.contains("রক্ত চাই") || q.contains("রক্ত লাগবে") || q.contains("রোগী") || q.contains("urgent")) {
+            return """জরুরি রক্তের প্রয়োজন হলে:
 
-১. নিচের নেভিগেশন বারের 'রক্তের আবেদন' (Emergency Request) ট্যাবে যান।
-২. রোগীর রক্তের গ্রুপ, ব্যাগের সংখ্যা, হাসপাতালের নাম ও আপনার WhatsApp/ফোন নম্বর দিন।
-৩. আবেদন সাবমিট করার সাথে সাথে আপনার এলাকা থেকে ৩০ কিলোমিটার দূরত্বের মধ্যে থাকা উপযুক্ত সকল সক্রিয় রক্তদাতার মোবাইলে স্ক্রিন অ্যালার্ট ও নোটিফিকেশন পৌঁছে যাবে!"""
+১. নিচের নেভিগেশন বারের 'রক্তের আবেদন' ট্যাবে যান।
+২. রোগীর রক্তের গ্রুপ, ব্যাগ সংখ্যা, হাসপাতাল ও হোয়াটসঅ্যাপ নম্বর পূরণ করুন।
+৩. আবেদন জমা দিলে ৩০ কিলোমিটারের মধ্যে থাকা উপযুক্ত সক্রিয় রক্তদাতাদের কাছে সতর্কবার্তা পৌঁছাবে।"""
         }
 
-        // 9. General health consultation response
-        return """ধন্যবাদ আপনার প্রশ্নের জন্য। রক্তদান একটি মহান মানবিক কাজ এবং এটি রক্তদাতার নিজের শরীরের জন্যও উপকারী।
+        return """রক্তদান স্বাস্থ্য নির্দেশিকা — মূল ৪টি নিয়ম:
 
-রক্তদানের সুস্থতা রক্ষায় মূল ৪টি বিষয় মনে রাখবেন:
-১. প্রচুর পরিমাণে পানি, ফলের রস ও তরল পান করুন।
-২. আয়রন ও ভিটামিন-সি সমৃদ্ধ সুষম খাদ্য গ্রহণ করুন।
-৩. রক্তদানের দিন ভারী কাজ এড়িয়ে পর্যাপ্ত বিশ্রাম নিন।
-৪. কোনো জরুরি শারীরিক জটিলতা বা অস্বাভাবিক দুর্বলতা দেখা দিলে অবশ্যই নিকটস্থ চিকিৎসকের পরামর্শ নিন।
-
-রক্তদানের পুষ্টি, রক্তের গ্রুপ বা অন্য যেকোনো তথ্য জানতে আরও প্রশ্ন করতে পারেন।"""
+১. রক্তদানের আগে ও পরে পর্যাপ্ত বিশুদ্ধ পানি বা স্যালাইন পান করুন।
+২. শাকসবজি, ডাল, ডিম ও ভিটামিন-সি যুক্ত ফল খান।
+৩. রক্তদানের দিন ভারী পরিশ্রম এড়িয়ে পর্যাপ্ত বিশ্রাম নিন।
+৪. কোনো অস্বাভাবিক উপসর্গ দেখা দিলে অবশ্যই নিকটস্থ চিকিৎসকের পরামর্শ নিন।"""
     }
 }

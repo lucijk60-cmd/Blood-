@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +16,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -30,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,27 +47,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.ui.theme.LocalAppSemanticColors
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 @Composable
 fun AuthScreen(
@@ -68,101 +83,119 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val semantic = LocalAppSemanticColors.current
+
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFFBFBFB))
-            .padding(24.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                .verticalScroll(rememberScrollState()),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, semantic.cardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(32.dp),
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // App Logo Badge
                 Box(
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(88.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFFEBEE)),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.blood_donor_icon_1791988947838),
                         contentDescription = "ব্লাড ডোনার অ্যালার্ট লোগো",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = "ব্লাড ডোনার অ্যালার্ট",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFC62828),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
                 )
 
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
-                    text = "জরুরি রক্তের প্রয়োজনে তাৎক্ষণিক সংযোগ",
-                    fontSize = 14.sp,
-                    color = Color(0xFF666666),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)
+                    text = "জরুরি রক্তের প্রয়োজনে রক্তদাতা ও রোগীর পরিবারের দ্রুত সংযোগ",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
 
-                // Feature Highlights
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFFAFAFA), RoundedCornerShape(12.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = semantic.subtleSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    FeatureRow(
-                        icon = Icons.Default.LocationOn,
-                        text = "৩০ কিমি এর মধ্যে জরুরি রক্তের রিয়েল অ্যালার্ট"
-                    )
-                    FeatureRow(
-                        icon = Icons.Default.NotificationsActive,
-                        text = "ম্যাচিং গ্রুপের রক্তদাতাদের কাছে পুশ নোটিফিকেশন"
-                    )
-                    FeatureRow(
-                        icon = Icons.Default.Favorite,
-                        text = "Gemini এআই দ্বারা রক্তদানের পর স্বাস্থ্য ও পুষ্টি পরামর্শ"
-                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FeatureRow(
+                            icon = Icons.Rounded.LocationOn,
+                            text = "৩০ কিমি ব্যাসার্ধে রিয়েল-টাইম জরুরি অ্যালার্ট"
+                        )
+                        FeatureRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            text = "রক্তের গ্রুপ ম্যাচিং পুশ নোটিফিকেশন ও WhatsApp সংযোগ"
+                        )
+                        FeatureRow(
+                            icon = Icons.Rounded.Favorite,
+                            text = "রক্তদানের আগে ও পরে নির্ভরযোগ্য স্বাস্থ্য ও পুষ্টি নির্দেশিকা"
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 if (errorMessage != null) {
-                    Text(
-                        text = errorMessage ?: "",
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        shape = MaterialTheme.shapes.small,
+                        color = semantic.dangerContainer,
+                        border = BorderStroke(1.dp, semantic.dangerBorder)
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            color = semantic.onDangerContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
 
-                // Google Sign In Button
                 Button(
                     onClick = {
                         isLoading = true
@@ -190,32 +223,38 @@ fun AuthScreen(
                         .testTag("google_sign_in_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFC62828),
-                        contentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     enabled = !isLoading
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = Color.White,
+                            modifier = Modifier.size(22.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
                         )
                     } else {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Google দিয়ে প্রবেশ করুন",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = "Google অ্যাকাউন্টে প্রবেশ করুন",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "রক্তদান করুন, মানুষের অমূল্য জীবন বাঁচান।",
-                    fontSize = 12.sp,
-                    color = Color(0xFF888888),
+                    text = "নিরাপদ Google প্রমাণীকরণের মাধ্যমে আপনার তথ্য সুরক্ষিত থাকে।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -225,7 +264,7 @@ fun AuthScreen(
 
 @Composable
 private fun FeatureRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     text: String
 ) {
     Row(
@@ -235,14 +274,14 @@ private fun FeatureRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color(0xFFC62828),
-            modifier = Modifier.size(18.dp)
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = text,
-            fontSize = 13.sp,
-            color = Color(0xFF333333)
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -255,15 +294,20 @@ private fun signInWithGoogle(
     onError: (String) -> Unit,
     onCancelled: () -> Unit
 ) {
+    val activity = context.findActivity()
+    if (activity == null) {
+        onError("অ্যাক্টিভিটি সনাক্ত করা যায়নি। অনুগ্রহ করে অ্যাপটি পুনরায় চালু করুন।")
+        return
+    }
+
     val clientId = try {
-        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-        if (resId != 0) {
-            context.getString(resId)
-        } else {
-            "776832565525-497826df9os11j1jhivhqa6tk2b6flks.apps.googleusercontent.com"
-        }
-    } catch (e: Exception) {
-        "776832565525-497826df9os11j1jhivhqa6tk2b6flks.apps.googleusercontent.com"
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        ""
+    }
+    if (clientId.isBlank()) {
+        onError("অ্যাপ কনফিগারেশন অনুপস্থিত (default_web_client_id)।")
+        return
     }
 
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -273,18 +317,7 @@ private fun signInWithGoogle(
 
     scope.launch {
         try {
-            var activity: Activity? = context as? Activity
-            var baseContext: Context? = context
-            while (activity == null && baseContext is ContextWrapper) {
-                baseContext = baseContext.baseContext
-                activity = baseContext as? Activity
-            }
-            val hostActivity = activity
-                ?: run {
-                    onError("Google লগইনের জন্য Activity context পাওয়া যায়নি।")
-                    return@launch
-                }
-            val result = credentialManager.getCredential(hostActivity, request)
+            val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
@@ -294,8 +327,10 @@ private fun signInWithGoogle(
             } else {
                 onError("অপ্রত্যাশিত ক্রেডেনশিয়াল টাইপ পাওয়া গেছে।")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In flow cancelled: ${e.message}")
             onCancelled()
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)

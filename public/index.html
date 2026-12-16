@@ -4,725 +4,438 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ব্লাড ডোনার অ্যালার্ট | Blood Donor Alert</title>
-  <meta name="description" content="জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুত সংযুক্ত করার জীবনরক্ষাকারী প্ল্যাটফর্ম ও অ্যান্ড্রয়েড অ্যাপ।">
+  <meta name="description" content="৩০ কিমি ব্যাসার্ধে জরুরি রক্তদাতা ও রোগীর পরিবারকে তাৎক্ষণিকভাবে সংযুক্ত করার অ্যান্ড্রয়েড অ্যাপ্লিকেশন।">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --primary: #D32F2F;
-      --primary-dark: #9A0007;
-      --primary-light: #FF6659;
-      --accent: #FFEBEE;
-      --bg: #F8F9FA;
+      --crimson: #B71C1C;
+      --crimson-soft: #FDECEC;
+      --crimson-border: #F5C2C2;
+      --alabaster: #FAF8F7;
       --surface: #FFFFFF;
-      --text: #1E293B;
-      --text-muted: #64748B;
-      --border: #E2E8F0;
-      --success: #16A34A;
-      --warning: #EA580C;
+      --subtle: #F6F3F2;
+      --ink: #1A1C1E;
+      --ink-muted: #5A5F66;
+      --outline: #E5DEDD;
+      --whatsapp: #1EAE56;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Hind Siliguri', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     body {
-      background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-    }
-
-    /* Top Emergency Alert Bar */
-    .emergency-bar {
-      background: #9A0007;
-      color: white;
-      padding: 0.6rem 1rem;
-      text-align: center;
-      font-size: 0.95rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-    }
-
-    .pulse-dot {
-      width: 10px;
-      height: 10px;
-      background: #4ADE80;
-      border-radius: 50%;
-      box-shadow: 0 0 0 rgba(74, 222, 128, 0.7);
-      animation: pulse 1.5s infinite;
-    }
-
-    @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7); }
-      70% { box-shadow: 0 0 0 10px rgba(74, 222, 128, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
-    }
-
-    header {
-      background: linear-gradient(135deg, #B71C1C 0%, #D32F2F 50%, #E53935 100%);
-      color: white;
-      padding: 3.5rem 1.5rem 4.5rem;
-      text-align: center;
-      position: relative;
-      overflow: hidden;
+      background-color: var(--alabaster);
+      color: var(--ink);
+      font-family: 'Hind Siliguri', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.65;
     }
 
     .container {
-      max-width: 1100px;
+      max-width: 1040px;
       margin: 0 auto;
-      padding: 0 1.25rem;
+      padding: 0 20px;
     }
 
-    .badge {
-      display: inline-block;
-      background: rgba(255, 255, 255, 0.2);
-      backdrop-filter: blur(8px);
-      padding: 0.4rem 1.2rem;
-      border-radius: 999px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      margin-bottom: 1.25rem;
-      border: 1px solid rgba(255, 255, 255, 0.3);
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--outline);
+      padding: 14px 0;
+      position: sticky;
+      top: 0;
+      z-index: 20;
     }
 
-    h1 {
-      font-size: 2.75rem;
-      font-weight: 700;
-      margin-bottom: 0.75rem;
-      line-height: 1.25;
-      text-shadow: 0 2px 4px rgba(0,0,0,0.15);
-    }
-
-    .subtitle {
-      font-size: 1.25rem;
-      max-width: 720px;
-      margin: 0 auto 2.25rem;
-      opacity: 0.95;
-      font-weight: 400;
-    }
-
-    .actions {
+    .topbar-inner {
       display: flex;
-      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--crimson);
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--crimson);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 800;
+    }
+
+    .version-pill {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--crimson-soft);
+      color: var(--crimson);
+      border: 1px solid var(--crimson-border);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    .hero {
+      padding: 56px 0 40px;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      background: var(--crimson-soft);
+      color: var(--crimson);
+      border: 1px solid var(--crimson-border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2rem, 4vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--ink);
+      margin-bottom: 14px;
+    }
+
+    .hero p {
+      max-width: 680px;
+      margin: 0 auto 28px;
+      color: var(--ink-muted);
+      font-size: 1.1rem;
+    }
+
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
     .btn {
       display: inline-flex;
       align-items: center;
-      gap: 0.6rem;
-      padding: 0.9rem 1.8rem;
-      font-size: 1.1rem;
-      font-weight: 600;
-      border-radius: 12px;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 12px 24px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 1rem;
       text-decoration: none;
-      transition: all 0.2s ease;
       cursor: pointer;
-      border: none;
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
     }
 
     .btn-primary {
-      background: white;
-      color: var(--primary-dark);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+      background: var(--crimson);
+      color: #fff;
     }
 
-    .btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
-      background: #FFF5F5;
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--outline);
     }
 
-    .btn-outline {
-      background: rgba(255, 255, 255, 0.15);
-      color: white;
-      border: 2px solid white;
-      backdrop-filter: blur(4px);
+    .section {
+      padding: 28px 0;
     }
 
-    .btn-outline:hover {
-      background: rgba(255, 255, 255, 0.25);
-    }
-
-    .btn-danger {
-      background: var(--primary);
-      color: white;
-    }
-    .btn-danger:hover {
-      background: var(--primary-dark);
-    }
-
-    /* Floating Stats Bar */
-    .stats-bar {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 1.5rem;
-      background: white;
-      border-radius: 18px;
-      padding: 1.8rem;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
-      margin-top: -2.5rem;
-      position: relative;
-      z-index: 10;
-      border: 1px solid var(--border);
-    }
-
-    .stat-item {
-      text-align: center;
-    }
-
-    .stat-num {
-      font-size: 2.2rem;
-      font-weight: 700;
-      color: var(--primary);
-      display: block;
-      line-height: 1.2;
-    }
-
-    .stat-label {
-      color: var(--text-muted);
-      font-size: 0.95rem;
-      font-weight: 500;
-    }
-
-    section {
-      padding: 4rem 0 2rem;
-    }
-
-    .section-title {
-      text-align: center;
-      margin-bottom: 2.5rem;
-    }
-
-    .section-title h2 {
-      font-size: 2.2rem;
-      color: var(--primary-dark);
-      margin-bottom: 0.5rem;
-    }
-
-    .section-title p {
-      color: var(--text-muted);
-      font-size: 1.1rem;
-    }
-
-    /* Live Search Box */
-    .search-card {
-      background: white;
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--outline);
       border-radius: 20px;
-      padding: 2rem;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-      border: 1px solid var(--border);
-      margin-bottom: 3rem;
+      padding: 28px;
     }
 
-    .search-form {
+    .section-header {
+      margin-bottom: 20px;
+    }
+
+    .section-header h2 {
+      font-size: 1.5rem;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .section-header p {
+      color: var(--ink-muted);
+      font-size: 0.98rem;
+    }
+
+    .features-grid {
       display: grid;
-      grid-template-columns: 2fr 2fr 1fr;
-      gap: 1rem;
-      align-items: end;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
     }
 
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-    }
-
-    .form-group label {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .form-control {
-      padding: 0.85rem 1rem;
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      font-size: 1rem;
-      outline: none;
-      transition: border-color 0.2s;
-      background: #FAFAFA;
-    }
-
-    .form-control:focus {
-      border-color: var(--primary);
-      background: white;
-    }
-
-    /* Donor Grid */
-    .donors-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 1.25rem;
-      margin-top: 1.5rem;
-    }
-
-    .donor-card {
-      background: white;
+    .feature-box {
+      background: var(--surface);
+      border: 1px solid var(--outline);
       border-radius: 16px;
-      padding: 1.25rem 1.5rem;
-      border: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      transition: all 0.2s ease;
+      padding: 20px;
     }
 
-    .donor-card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
-      border-color: var(--primary-light);
+    .feature-box h3 {
+      font-size: 1.1rem;
+      color: var(--crimson);
+      margin-bottom: 6px;
     }
 
-    .donor-avatar {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: var(--accent);
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.3rem;
-      font-weight: 700;
-      border: 2px solid var(--primary-light);
+    .feature-box p {
+      font-size: 0.95rem;
+      color: var(--ink-muted);
     }
 
-    .donor-info {
-      flex: 1;
-      margin-left: 1rem;
-    }
-
-    .donor-name {
-      font-size: 1.15rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .donor-meta {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-    }
-
-    .call-btn {
-      background: var(--success);
-      color: white;
-      padding: 0.55rem 1rem;
-      border-radius: 10px;
-      text-decoration: none;
-      font-size: 0.9rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      transition: background 0.2s;
-    }
-
-    .call-btn:hover {
-      background: #15803D;
-    }
-
-    /* Blood Groups */
-    .blood-groups {
+    .group-buttons {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem;
-      justify-content: center;
+      gap: 10px;
+      margin-bottom: 20px;
     }
 
-    .blood-badge {
-      background: var(--accent);
-      color: var(--primary-dark);
+    .group-btn {
+      font-family: 'Plus Jakarta Sans', sans-serif;
       font-weight: 700;
-      font-size: 1.15rem;
-      padding: 0.6rem 1.4rem;
+      font-size: 0.95rem;
+      min-width: 64px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 12px;
+      border: 1px solid var(--outline);
+      background: var(--subtle);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .group-btn.active {
+      background: var(--crimson);
+      color: #fff;
+      border-color: var(--crimson);
+    }
+
+    .compat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .compat-panel {
+      background: var(--subtle);
+      border: 1px solid var(--outline);
       border-radius: 14px;
-      border: 1.5px solid rgba(211, 47, 47, 0.2);
-      cursor: pointer;
-      transition: all 0.2s ease;
+      padding: 16px 18px;
     }
 
-    .blood-badge:hover, .blood-badge.active {
-      background: var(--primary);
-      color: white;
-      border-color: var(--primary);
+    .compat-panel h4 {
+      font-size: 0.95rem;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
     }
 
-    /* Modal */
-    .modal-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0, 0, 0, 0.6);
-      backdrop-filter: blur(4px);
-      z-index: 1000;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-    }
-
-    .modal-box {
-      background: white;
-      width: 100%;
-      max-width: 520px;
-      border-radius: 20px;
-      padding: 2rem;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
-      position: relative;
-      animation: modalFadeIn 0.2s ease;
-    }
-
-    @keyframes modalFadeIn {
-      from { transform: scale(0.95); opacity: 0; }
-      to { transform: scale(1); opacity: 1; }
-    }
-
-    .close-modal {
-      position: absolute;
-      top: 1.25rem;
-      right: 1.25rem;
-      background: #F1F5F9;
-      border: none;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      font-size: 1.2rem;
-      cursor: pointer;
+    .chip-row {
       display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text-muted);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .group-chip {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--crimson-border);
+      color: var(--crimson);
+    }
+
+    .install-steps {
+      margin-top: 16px;
+      padding-left: 20px;
+      color: var(--ink-muted);
+      font-size: 0.96rem;
+    }
+
+    .install-steps li {
+      margin-bottom: 8px;
     }
 
     footer {
-      background: #0F172A;
-      color: #94A3B8;
-      padding: 3rem 1rem;
+      border-top: 1px solid var(--outline);
+      margin-top: 48px;
+      padding: 28px 0;
       text-align: center;
-      margin-top: 4rem;
-    }
-
-    @media (max-width: 768px) {
-      h1 { font-size: 2rem; }
-      .search-form { grid-template-columns: 1fr; }
-      .actions { flex-direction: column; }
-      .btn { width: 100%; justify-content: center; }
+      color: var(--ink-muted);
+      font-size: 0.9rem;
     }
   </style>
 </head>
 <body>
-
-  <!-- Emergency Ticker Bar -->
-  <div class="emergency-bar">
-    <span class="pulse-dot"></span>
-    <span>জরুরি রক্তের প্রয়োজন? সরাসরি ডোনারের সাথে যোগাযোগ করুন অথবা রিকোয়েস্ট পোস্ট করুন।</span>
-  </div>
-
-  <header>
-    <div class="container">
-      <span class="badge">অ্যান্ড্রয়েড অ্যাপ্লিকেশন ও লাইভ প্ল্যাটফর্ম</span>
-      <h1>🩸 ব্লাড ডোনার অ্যালার্ট</h1>
-      <p class="subtitle">জরুরি রক্তের প্রয়োজনে রক্তদাতা ও গ্রহীতাদের দ্রুততম সময়ে সংযুক্ত করার জীবনরক্ষাকারী স্মার্ট মোবাইল প্ল্যাটফর্ম।</p>
-      <div class="actions">
-        <a href="#download" class="btn btn-primary" style="background: #2E7D32; color: white;">⬇️ APK ডাউনলোড করুন (Android)</a>
-        <button onclick="openRequestModal()" class="btn btn-primary">🚨 রক্তের জরুরি রিকোয়েস্ট পাঠান</button>
-        <a href="#search" class="btn btn-outline">🔍 ডোনার খুঁজুন</a>
-      </div>
+  <nav class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">B+</span>
+        <span>ব্লাড ডোনার অ্যালার্ট</span>
+      </a>
+      <span class="version-pill">Android v1.9</span>
     </div>
-  </header>
+  </nav>
 
   <main class="container">
-
-    <!-- Counter Stats Bar -->
-    <div class="stats-bar">
-      <div class="stat-item">
-        <span class="stat-num">১,৫০০+</span>
-        <span class="stat-label">নিবন্ধিত রক্তদাতা</span>
+    <section class="hero">
+      <span class="hero-eyebrow">৩০ কিমি ব্যাসার্ধে রিয়েল-টাইম জরুরি রক্তদান সমন্বয়</span>
+      <h1>জরুরি রক্তের প্রয়োজনে নির্ভরযোগ্য মোবাইল অ্যালার্ট</h1>
+      <p>
+        রক্তের গ্রুপ, বর্তমান জিপিএস অবস্থান এবং তাৎক্ষণিক পুশ নোটিফিকেশনের মাধ্যমে
+        নিকটবর্তী স্বেচ্ছাসেবী রক্তদাতাদের সাথে রোগীর পরিবারকে দ্রুত সংযুক্ত করে।
+      </p>
+      <div class="hero-actions">
+        <a
+          class="btn btn-primary"
+          href="https://github.com/lucijk60-cmd/Blood-/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub Releases থেকে সর্বশেষ APK ডাউনলোড করুন (v1.9)
+        </a>
+        <a class="btn btn-secondary" href="#compatibility">
+          রক্তের গ্রুপ সামঞ্জস্যতা দেখুন
+        </a>
       </div>
-      <div class="stat-item">
-        <span class="stat-num">৬৪</span>
-        <span class="stat-label">জেলায় কভারেজ</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-num">৮৫০+</span>
-        <span class="stat-label">সফল রক্তদান</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-num">২৪/৭</span>
-        <span class="stat-label">জরুরি সেবা</span>
-      </div>
-    </div>
+    </section>
 
-    <!-- Live Donor Search Section -->
-    <section id="search">
-      <div class="section-title">
-        <h2>রক্তদাতা সন্ধান করুন</h2>
-        <p>ব্লাড গ্রুপ ও জেলা নির্বাচন করে সক্রিয় রক্তদাতাদের সাথে যোগাযোগ করুন</p>
+    <section class="section">
+      <div class="features-grid">
+        <article class="feature-box">
+          <h3>৩০ কিমি স্মার্ট ব্যাসার্ধ</h3>
+          <p>রোগীর অবস্থান থেকে ৩০ কিলোমিটারের মধ্যে থাকা উপযুক্ত রক্তের গ্রুপের সক্রিয় দাতাদের সতর্কবার্তা পাঠানো হয়।</p>
+        </article>
+        <article class="feature-box">
+          <h3>সরাসরি WhatsApp ও কল</h3>
+          <p>নোটিফিকেশন থেকেই সরাসরি WhatsApp বার্তা, ফোন কল অথবা হাসপাতালে যাওয়ার গুগল ম্যাপ পথনির্দেশ খোলা যায়।</p>
+        </article>
+        <article class="feature-box">
+          <h3>রক্তদাতা কমিউনিটি</h3>
+          <p>রক্তদানের অভিজ্ঞতা, ক্যাম্পেইন এবং সচেতনতামূলক পোস্ট ও ছবি অ্যাপের নিজস্ব কমিউনিটি ফিডে শেয়ার করা যায়।</p>
+        </article>
+        <article class="feature-box">
+          <h3>গোপনীয়তা ও প্রাপ্যতা নিয়ন্ত্রণ</h3>
+          <p>Google সাইন-ইনের মাধ্যমে প্রোফাইল সুরক্ষিত থাকে এবং ইচ্ছামতো প্রাপ্যতা বা নোটিফিকেশন বন্ধ রাখা যায়।</p>
+        </article>
       </div>
+    </section>
 
-      <div class="search-card">
-        <div class="search-form">
-          <div class="form-group">
-            <label for="bloodGroup">রক্তের গ্রুপ (Blood Group)</label>
-            <select id="bloodGroup" class="form-control" onchange="filterDonors()">
-              <option value="ALL">সকল গ্রুপের রক্তদাতা</option>
-              <option value="A+">A+ (পজিটিভ)</option>
-              <option value="A-">A- (নেগেটিভ)</option>
-              <option value="B+" selected>B+ (পজিটিভ)</option>
-              <option value="B-">B- (নেগেটিভ)</option>
-              <option value="O+">O+ (পজিটিভ)</option>
-              <option value="O-">O- (নেগেটিভ)</option>
-              <option value="AB+">AB+ (পজিটিভ)</option>
-              <option value="AB-">AB- (নেগেটিভ)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="district">জেলা (District)</label>
-            <select id="district" class="form-control" onchange="filterDonors()">
-              <option value="ALL">সকল জেলা</option>
-              <option value="ঢাকা">ঢাকা</option>
-              <option value="চট্টগ্রাম">চট্টগ্রাম</option>
-              <option value="রাজশাহী">রাজশাহী</option>
-              <option value="খুলনা">খুলনা</option>
-              <option value="সিলেট">সিলেট</option>
-              <option value="বরিশাল">বরিশাল</option>
-              <option value="রংপুর">রংপুর</option>
-              <option value="ময়মনসিংহ">ময়মনসিংহ</option>
-            </select>
-          </div>
-
-          <button onclick="filterDonors()" class="btn btn-danger" style="height: 48px;">
-            খুঁজুন 🔍
-          </button>
+    <section class="section" id="compatibility">
+      <div class="card">
+        <div class="section-header">
+          <h2>রক্তের গ্রুপ সামঞ্জস্যতা যাচাইকারী</h2>
+          <p>আপনার বা রোগীর রক্তের গ্রুপ নির্বাচন করে কোন গ্রুপ কাকে রক্ত দিতে বা নিতে পারবেন তা দেখে নিন</p>
         </div>
 
-        <!-- Donors List -->
-        <div id="donorsContainer" class="donors-grid">
-          <!-- Dynamic Content Populated by JS -->
+        <div class="group-buttons" id="groupButtons" role="tablist" aria-label="রক্তের গ্রুপ নির্বাচন"></div>
+
+        <div class="compat-grid">
+          <div class="compat-panel">
+            <h4 id="donateToLabel">রক্ত দিতে পারবেন:</h4>
+            <div class="chip-row" id="donateToList"></div>
+          </div>
+          <div class="compat-panel">
+            <h4 id="receiveFromLabel">রক্ত গ্রহণ করতে পারবেন:</h4>
+            <div class="chip-row" id="receiveFromList"></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Supported Blood Groups -->
-    <section>
-      <div class="section-title">
-        <h2>সমর্থিত ব্লাড গ্রুপসমূহ</h2>
-        <p>যেকোনো জরুরি মুহূর্তে নিচের যেকোনো গ্রুপের রক্তদাতা সহজেই মিলবে</p>
-      </div>
-      <div class="blood-groups">
-        <div class="blood-badge" onclick="selectGroup('A+')">A+ পজিটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('A-')">A- নেগেটিভ</div>
-        <div class="blood-badge active" onclick="selectGroup('B+')">B+ পজিটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('B-')">B- নেগেটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('O+')">O+ পজিটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('O-')">O- নেগেটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('AB+')">AB+ পজিটিভ</div>
-        <div class="blood-badge" onclick="selectGroup('AB-')">AB- নেগেটিভ</div>
+    <section class="section" id="download">
+      <div class="card">
+        <div class="section-header">
+          <h2>অ্যান্ড্রয়েড অ্যাপ ইনস্টলেশন নির্দেশিকা (v1.9)</h2>
+          <p>GitHub Releases থেকে অফিসিয়াল সাইনকৃত APK ডাউনলোড করে ব্যবহার শুরু করুন</p>
+        </div>
+        <ol class="install-steps">
+          <li><strong>GitHub Releases</strong> পাতা থেকে সর্বশেষ <code>BloodAlert-v1.9</code> APK ফাইলটি ডাউনলোড করুন।</li>
+          <li>ফোনে ইনস্টল সম্পন্ন হলে Google অ্যাকাউন্ট দিয়ে সাইন ইন করে আপনার রক্তের গ্রুপ ও এলাকা সংরক্ষণ করুন।</li>
+          <li>আশপাশের জরুরি আবেদন পেতে <strong>Location</strong> এবং <strong>Notifications</strong> অনুমতি চালু রাখুন।</li>
+        </ol>
       </div>
     </section>
-
-    <!-- Mobile App Download Promo -->
-    <section id="download">
-      <div style="background: white; border-radius: 20px; padding: 3rem 2rem; border: 2px solid #2E7D32; text-align: center; box-shadow: 0 10px 30px rgba(46,125,50,0.12);">
-        <span style="font-size: 3.5rem; margin-bottom: 0.5rem; display: inline-block;">📲</span>
-        <br>
-        <span style="display: inline-block; background: #E8F5E9; color: #2E7D32; padding: 0.4rem 1.2rem; border-radius: 999px; font-weight: 700; font-size: 0.95rem; margin-bottom: 1.25rem; border: 1px solid #A5D6A7;">
-          ⚡ রিয়েল-টাইম ইমার্জেন্সি অ্যালার্ট সাপোর্টেড
-        </span>
-        <h2 style="color: #1B5E20; font-size: 2.2rem; margin-bottom: 0.75rem;">অ্যান্ড্রয়েড APK সরাসরি ডাউনলোড করুন</h2>
-        <p style="color: var(--text-muted); max-width: 720px; margin: 0 auto 1.75rem; font-size: 1.15rem; line-height: 1.7;">
-          <strong>যে সকল ব্যবহারকারীর ফোনে এই অ্যাপটি ইনস্টল থাকবে:</strong><br>
-          আশপাশে (৩০ কিমির মধ্যে) কারো কোনো রক্তের গ্রুপের প্রয়োজন হলে স্বয়ংক্রিয়ভাবে তাদের ফোনে <strong>উচ্চ-শব্দের জরুরি অ্যালার্ট নোটিফিকেশন ও ভাইব্রেশন</strong> বেজে উঠবে!
-        </p>
-
-        <!-- Prominent Download Buttons -->
-        <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 2rem;">
-          <a href="BloodAlert.apk" download="BloodAlert.apk" class="btn btn-primary" style="background: #2E7D32; color: white; font-size: 1.25rem; padding: 1.1rem 2.2rem; box-shadow: 0 6px 20px rgba(46,125,50,0.35);">
-            ⬇️ BloodAlert.apk ডাউনলোড করুন (Security and alert reliability fixes · v1.10)
-          </a>
-          <a href="app-debug.apk" download="app-debug.apk" class="btn btn-outline" style="color: #2E7D32; border-color: #2E7D32; background: #F1F8E9;">
-            📁 বিকল্প মিরর লিংক (Mirror APK)
-          </a>
-        </div>
-
-        <!-- Alert Feature Explanation Cards -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; text-align: left; margin-top: 2rem;">
-          <div style="background: #FFF3E0; border: 1px solid #FFE0B2; border-radius: 14px; padding: 1.25rem;">
-            <h4 style="color: #E65100; margin-bottom: 0.4rem; font-size: 1.1rem;">🔔 ইনস্ট্যান্ট পুশ অ্যালার্ট</h4>
-            <p style="color: #795548; font-size: 0.95rem; margin: 0;">অ্যাপটি ইনস্টল করার পর নোটিফিকেশন পারমিশন অন রাখুন। রিকোয়েস্ট পোস্ট হওয়ার ১ সেকেন্ডের মধ্যে অ্যালার্ট আসবে।</p>
-          </div>
-          <div style="background: #E8F5E9; border: 1px solid #C8E6C9; border-radius: 14px; padding: 1.25rem;">
-            <h4 style="color: #2E7D32; margin-bottom: 0.4rem; font-size: 1.1rem;">📍 ৩০ কিমি স্মার্ট রেডিয়াস</h4>
-            <p style="color: #33691E; font-size: 0.95rem; margin: 0;">আপনার বর্তমান লোকেশনের ৩০ কিলোমিটারের মধ্যকার রোগীর গ্রুপ ম্যাচ করলেই কেবল অ্যালার্ট পাঠানো হয়।</p>
-          </div>
-          <div style="background: #FFEBEE; border: 1px solid #FFCDD2; border-radius: 14px; padding: 1.25rem;">
-            <h4 style="color: #C62828; margin-bottom: 0.4rem; font-size: 1.1rem;">🩸 ডোনার প্রাপ্যতা টগল</h4>
-            <p style="color: #B71C1C; font-size: 0.95rem; margin: 0;">রক্তদান করার পর ৩ মাসের জন্য অটোমেটিক 'Unavailable' মোড অন রাখতে পারবেন যাতে অহেতুক কল না আসে।</p>
-          </div>
-        </div>
-
-        <div class="info-banner" style="text-align: left; max-width: 750px; margin: 2rem auto 0; background: #FFF8E1; border-left: 5px solid #FFA000; padding: 1.25rem 1.5rem; border-radius: 12px;">
-          <h4 style="color: #E65100; margin-bottom: 0.5rem; font-size: 1.1rem;">💡 ফোনে কীভাবে ইনস্টল ও চালু করবেন?</h4>
-          <ol style="padding-left: 1.25rem; color: #5D4037; font-size: 0.95rem; line-height: 1.7;">
-            <li>উপরের <strong>"BloodAlert.apk ডাউনলোড করুন"</strong> বাটনে ক্লিক করে ফাইলটি ফোনে ডাউনলোড করুন।</li>
-            <li>ফোনের নোটিফিকেশন বার বা Download ফোল্ডার থেকে <code>BloodAlert.apk</code> ফাইলে ট্যাপ করুন।</li>
-            <li>যদি "Install unknown apps" মেসেজ আসে, তবে সেটিংসে গিয়ে ব্রাউজার বা ফাইল ম্যানেজারকে অনুমতি (Allow) দিন।</li>
-            <li>অ্যাপটি ওপেন করে <strong>Notification (নোটিফিকেশন)</strong> এবং <strong>Location (লোকেশন)</strong> অনুমতি এলাও করুন। ব্যস, আশপাশে জরুরি রক্তের প্রয়োজন হলেই আপনার মোবাইলে অ্যালার্ট নোটিফিকেশন চলে আসবে!</li>
-          </ol>
-        </div>
-      </div>
-    </section>
-
   </main>
-
-  <!-- Blood Request Modal -->
-  <div id="requestModal" class="modal-overlay">
-    <div class="modal-box">
-      <button class="close-modal" onclick="closeRequestModal()">&times;</button>
-      <h3 style="color: var(--primary); font-size: 1.5rem; margin-bottom: 0.5rem;">🚨 জরুরি রক্তের অনুরোধ</h3>
-      <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1.25rem;">রোগীর তথ্যাদি পূরণ করুন, রক্তদাতাদের কাছে দ্রুত অ্যালার্ট পৌঁছে যাবে।</p>
-      
-      <form id="emergencyForm" onsubmit="submitRequest(event)">
-        <div class="form-group" style="margin-bottom: 0.9rem;">
-          <label>রোগীর নাম / বিবরণ</label>
-          <input type="text" id="patientName" required class="form-control" placeholder="যেমন: রাশেদুল ইসলাম">
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.9rem;">
-          <div class="form-group">
-            <label>রক্তের গ্রুপ</label>
-            <select id="reqGroup" class="form-control" required>
-              <option value="A+">A+</option>
-              <option value="A-">A-</option>
-              <option value="B+">B+</option>
-              <option value="B-">B-</option>
-              <option value="O+">O+</option>
-              <option value="O-">O-</option>
-              <option value="AB+">AB+</option>
-              <option value="AB-">AB-</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>ব্যাগ সংখ্যা</label>
-            <input type="number" id="reqBags" class="form-control" value="1" min="1" max="10" required>
-          </div>
-        </div>
-
-        <div class="form-group" style="margin-bottom: 0.9rem;">
-          <label>হাসপাতাল / স্থান</label>
-          <input type="text" id="reqHospital" required class="form-control" placeholder="যেমন: ঢাকা মেডিকেল কলেজ ও হাসপাতাল">
-        </div>
-
-        <div class="form-group" style="margin-bottom: 1.25rem;">
-          <label>জরুরি যোগাযোগের মোবাইল নম্বর</label>
-          <input type="tel" id="reqPhone" required class="form-control" placeholder="০১৭XXXXXXXX">
-        </div>
-
-        <button type="submit" class="btn btn-danger" style="width: 100%; justify-content: center;">
-          পোস্ট সম্পন্ন করুন 🚀
-        </button>
-      </form>
-    </div>
-  </div>
 
   <footer>
     <div class="container">
-      <p><strong>ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert)</strong> &copy; ২০২৬ | রক্ত দিন, জীবন বাঁচান।</p>
-      <p style="margin-top: 0.5rem; font-size: 0.9rem; opacity: 0.8;">Native Android App built with Kotlin & Jetpack Compose</p>
+      <p><strong>ব্লাড ডোনার অ্যালার্ট (Blood Donor Alert)</strong> &bull; Android অ্যাপ (Kotlin &amp; Jetpack Compose)</p>
     </div>
   </footer>
 
   <script>
-    const sampleDonors = [
-      { name: "শাকিল আহমেদ", group: "B+", district: "ঢাকা", phone: "০১৭xxxxxxxx", lastDonated: "৪ মাস আগে" },
-      { name: "মাহমুদুর রহমান", group: "B+", district: "ঢাকা", phone: "০১৮xxxxxxxx", lastDonated: "৫ মাস আগে" },
-      { name: "তানভীর হাসান", group: "A+", district: "ঢাকা", phone: "০১৯xxxxxxxx", lastDonated: "৩ মাস আগে" },
-      { name: "নাজমুল হোসেন", group: "O+", district: "চট্টগ্রাম", phone: "০১৬xxxxxxxx", lastDonated: "৬ মাস আগে" },
-      { name: "আরিফ বিল্লাহ", group: "AB+", district: "সিলেট", phone: "০১৫xxxxxxxx", lastDonated: "৪ মাস আগে" },
-      { name: "রিফাত ইসলাম", group: "B+", district: "রাজশাহী", phone: "০১৭xxxxxxxx", lastDonated: "৩ মাস আগে" },
-      { name: "হাসান মাহমুদ", group: "O-", district: "খুলনা", phone: "০১৮xxxxxxxx", lastDonated: "৭ মাস আগে" },
-      { name: "মেহেদী হাসান", group: "A-", district: "ময়মনসিংহ", phone: "০১৯xxxxxxxx", lastDonated: "৪ মাস আগে" }
-    ];
+    const compatibility = {
+      "A+":  { donateTo: ["A+", "AB+"], receiveFrom: ["A+", "A-", "O+", "O-"] },
+      "A-":  { donateTo: ["A+", "A-", "AB+", "AB-"], receiveFrom: ["A-", "O-"] },
+      "B+":  { donateTo: ["B+", "AB+"], receiveFrom: ["B+", "B-", "O+", "O-"] },
+      "B-":  { donateTo: ["B+", "B-", "AB+", "AB-"], receiveFrom: ["B-", "O-"] },
+      "AB+": { donateTo: ["AB+"], receiveFrom: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+      "AB-": { donateTo: ["AB+", "AB-"], receiveFrom: ["AB-", "A-", "B-", "O-"] },
+      "O+":  { donateTo: ["O+", "A+", "B+", "AB+"], receiveFrom: ["O+", "O-"] },
+      "O-":  { donateTo: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], receiveFrom: ["O-"] }
+    };
 
-    function renderDonors(list) {
-      const container = document.getElementById("donorsContainer");
-      if (list.length === 0) {
-        container.innerHTML = `
-          <div style="grid-column: 1/-1; text-align: center; padding: 2rem; color: #64748B;">
-            <p style="font-size: 1.1rem;">নির্বাচিত গ্রুপ বা জেলায় এই মুহূর্তে রক্তদাতা পাওয়া যায়নি।</p>
-            <button onclick="openRequestModal()" class="btn btn-danger" style="margin-top: 1rem;">জরুরি রক্তের রিকোয়েস্ট পোস্ট করুন</button>
-          </div>
-        `;
-        return;
-      }
+    const groups = Object.keys(compatibility);
+    const buttonsEl = document.getElementById("groupButtons");
+    const donateEl = document.getElementById("donateToList");
+    const receiveEl = document.getElementById("receiveFromList");
+    const donateLabel = document.getElementById("donateToLabel");
+    const receiveLabel = document.getElementById("receiveFromLabel");
+    let activeGroup = "O+";
 
-      container.innerHTML = list.map(d => `
-        <div class="donor-card">
-          <div class="donor-avatar">${d.group}</div>
-          <div class="donor-info">
-            <div class="donor-name">${d.name}</div>
-            <div class="donor-meta">📍 ${d.district} • শেষ রক্তদান: ${d.lastDonated}</div>
-          </div>
-          <a href="tel:${d.phone}" class="call-btn">📞 কল</a>
-        </div>
+    function render() {
+      buttonsEl.innerHTML = groups.map((g) => `
+        <button
+          type="button"
+          class="group-btn ${g === activeGroup ? "active" : ""}"
+          onclick="selectBloodGroup('${g}')"
+        >${g}</button>
       `).join("");
+
+      const info = compatibility[activeGroup];
+      donateLabel.textContent = `${activeGroup} গ্রুপ যাঁদের রক্ত দিতে পারবেন:`;
+      receiveLabel.textContent = `${activeGroup} গ্রুপ যাঁদের থেকে রক্ত নিতে পারবেন:`;
+      donateEl.innerHTML = info.donateTo.map((g) => `<span class="group-chip">${g}</span>`).join("");
+      receiveEl.innerHTML = info.receiveFrom.map((g) => `<span class="group-chip">${g}</span>`).join("");
     }
 
-    function filterDonors() {
-      const group = document.getElementById("bloodGroup").value;
-      const district = document.getElementById("district").value;
-
-      const filtered = sampleDonors.filter(d => {
-        const matchesGroup = (group === "ALL" || d.group === group);
-        const matchesDistrict = (district === "ALL" || d.district === district);
-        return matchesGroup && matchesDistrict;
-      });
-
-      renderDonors(filtered);
+    function selectBloodGroup(group) {
+      activeGroup = group;
+      render();
     }
 
-    function selectGroup(grp) {
-      document.getElementById("bloodGroup").value = grp;
-      document.querySelectorAll(".blood-badge").forEach(b => {
-        b.classList.toggle("active", b.innerText.includes(grp));
-      });
-      filterDonors();
-      document.getElementById("search").scrollIntoView({ behavior: 'smooth' });
-    }
-
-    function openRequestModal() {
-      document.getElementById("requestModal").style.display = "flex";
-    }
-
-    function closeRequestModal() {
-      document.getElementById("requestModal").style.display = "none";
-    }
-
-    function submitRequest(e) {
-      e.preventDefault();
-      const patient = document.getElementById("patientName").value;
-      const grp = document.getElementById("reqGroup").value;
-      const hospital = document.getElementById("reqHospital").value;
-      
-      alert(`ধন্যবাদ! ${patient}-এর জন্য ${grp} রক্তের জরুরি রিকোয়েস্ট সফলভাবে পোস্ট করা হয়েছে (${hospital})। রক্তদাতারা দ্রুত আপনার সাথে যোগাযোগ করবেন।`);
-      closeRequestModal();
-      document.getElementById("emergencyForm").reset();
-    }
-
-    // Initial load
-    filterDonors();
+    render();
   </script>
 </body>
 </html>

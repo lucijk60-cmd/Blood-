@@ -12,20 +12,28 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Permanent Super Admin check with absolute immunity
-    function isSuperAdmin() {
+    function hasVerifiedEmail() {
       return isSignedIn() &&
              request.auth.token.email != null &&
-             request.auth.token.email == 'jabedbsjb5.ss@gmail.com';
+             request.auth.token.email_verified == true;
     }
 
-    // Regular admin check
+    // Permanent Super Admin check with verified email claim and case normalization
+    function isSuperAdmin() {
+      return hasVerifiedEmail() &&
+             request.auth.token.email.lower() == 'jabedbsjb5.ss@gmail.com';
+    }
+
+    // Verified Regular Admin check
     function isAdmin() {
       return isSuperAdmin() || (
-        isSignedIn() &&
-        request.auth.token.email != null &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+        hasVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
       );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function incoming() {
@@ -40,24 +48,150 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
-    // User profile collection
+    function isValidBloodGroup(group) {
+      return group in ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+    }
+
+    function isValidRequestStatus(status) {
+      return status in ['ACTIVE', 'FULFILLED', 'CANCELLED'];
+    }
+
+    function isValidHttpUrl(url) {
+      return url is string &&
+             url.size() <= 1000 &&
+             url.matches('^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/.*)?$');
+    }
+
+    function isOptionalValidHttpUrl(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] == '' ||
+             isValidHttpUrl(data[field]);
+    }
+
+    function isValidCoordinatePair(data) {
+      return (!('latitude' in data) && !('longitude' in data)) ||
+             (data.latitude == null && data.longitude == null) ||
+             (
+               data.latitude is number &&
+               data.longitude is number &&
+               data.latitude >= -90.0 &&
+               data.latitude <= 90.0 &&
+               data.longitude >= -180.0 &&
+               data.longitude <= 180.0
+             );
+    }
+
+    function isValidUserProfile(userId) {
+      let data = incoming();
+      return data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 100 &&
+             isValidBloodGroup(data.bloodGroup) &&
+             data.isAvailableDonor is bool &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('hasLocation' in data) || data.hasLocation is bool) &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 25)) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('locationName' in data) || data.locationName == null || (data.locationName is string && data.locationName.size() <= 180)) &&
+             (!('fcmToken' in data) || data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+             isValidCoordinatePair(data);
+    }
+
+    function isValidBloodRequest(requestId) {
+      let data = incoming();
+      return data.requestId == requestId &&
+             data.patientName is string &&
+             data.patientName.size() >= 1 &&
+             data.patientName.size() <= 120 &&
+             isValidBloodGroup(data.bloodGroup) &&
+             data.bagsCount is int &&
+             data.bagsCount >= 1 &&
+             data.bagsCount <= 10 &&
+             data.whatsappNumber is string &&
+             data.whatsappNumber.size() >= 10 &&
+             data.whatsappNumber.size() <= 25 &&
+             isValidRequestStatus(data.status) &&
+             (!('reason' in data) || data.reason == null || (data.reason is string && data.reason.size() <= 300)) &&
+             (!('locationName' in data) || data.locationName == null || (data.locationName is string && data.locationName.size() <= 200)) &&
+             isValidCoordinatePair(data);
+    }
+
+    function isValidDeviceToken(userId) {
+      let data = incoming();
+      return data.userId == userId &&
+             data.token is string &&
+             data.token.size() > 10 &&
+             data.token.size() <= 512 &&
+             (!('platform' in data) || data.platform == 'android');
+    }
+
+    function isValidSocialPost(postId) {
+      let data = incoming();
+      let hasCaption = data.caption is string && data.caption.size() > 0 && data.caption.size() <= 1500;
+      let hasImage = 'imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0 && isValidHttpUrl(data.imageUrl);
+      return data.postId == postId &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 100 &&
+             data.caption is string &&
+             data.caption.size() <= 1500 &&
+             isOptionalValidHttpUrl(data, 'imageUrl') &&
+             (hasCaption || hasImage) &&
+             (!('authorEmail' in data) || data.authorEmail == null || (data.authorEmail is string && data.authorEmail.size() <= 160)) &&
+             (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 180)) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() <= 10)) &&
+             (!('likeCount' in data) || (data.likeCount is int && data.likeCount >= 0));
+    }
+
+    function isValidBannerConfig() {
+      let data = incoming();
+      return data.title is string &&
+             data.title.size() <= 120 &&
+             data.subtitle is string &&
+             data.subtitle.size() <= 300 &&
+             data.isVisible is bool &&
+             isOptionalValidHttpUrl(data, 'imageUrl') &&
+             isOptionalValidHttpUrl(data, 'clickActionUrl');
+    }
+
+    function isValidUpdateConfig() {
+      let data = incoming();
+      return data.latestVersionCode is int &&
+             data.latestVersionCode >= 1 &&
+             data.latestVersionName is string &&
+             data.latestVersionName.size() >= 1 &&
+             data.latestVersionName.size() <= 32 &&
+             isValidHttpUrl(data.apkDownloadUrl) &&
+             (!('forceUpdate' in data) || data.forceUpdate is bool) &&
+             (!('releaseNotes' in data) || (data.releaseNotes is string && data.releaseNotes.size() <= 1000));
+    }
+
+    // User profile collection: PII locked to owner or verified Admin
     match /users/{userId} {
-      allow get, list: if isSignedIn() &&
-                       (request.auth.uid == userId || isAdmin());
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
 
-      allow create: if isSignedIn() &&
-                       request.auth.uid == userId &&
-                       incoming().userId == userId &&
-                       isValidId(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(userId);
 
-      allow update: if isSignedIn() &&
-                       (request.auth.uid == userId || isSuperAdmin());
+      allow update: if (isOwner(userId) || isSuperAdmin()) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(userId) &&
+                       incoming().userId == existing().userId &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt);
 
-      allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow delete: if isOwner(userId) || isSuperAdmin();
 
-      // Each signed-in phone keeps its own FCM token so one device cannot overwrite another.
+      // Each signed-in device stores its own FCM token document without exposing it to other users.
       match /devices/{deviceId} {
-        allow get, list, create, update, delete: if isSignedIn() && request.auth.uid == userId;
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+                                 isValidId(deviceId) &&
+                                 isValidDeviceToken(userId);
+        allow delete: if isOwner(userId) || isSuperAdmin();
       }
     }
 
@@ -68,44 +202,61 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        isValidId(requestId) &&
                        incoming().userId == request.auth.uid &&
-                       incoming().requestId == requestId &&
-                       incoming().status == 'ACTIVE';
+                       incoming().status == 'ACTIVE' &&
+                       isValidBloodRequest(requestId);
 
       allow update: if isSignedIn() &&
                        isValidId(requestId) &&
                        (existing().userId == request.auth.uid || isAdmin()) &&
-                       incoming().requestId == requestId &&
-                       incoming().userId == existing().userId;
+                       incoming().userId == existing().userId &&
+                       incoming().requestId == existing().requestId &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       isValidBloodRequest(requestId);
 
       allow delete: if isSignedIn() &&
                        isValidId(requestId) &&
                        (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // Social media posts: everyone signed in can read, only the owner can create/update/delete.
+    // Community social feed posts
     match /social_posts/{postId} {
       allow get, list: if isSignedIn();
+
       allow create: if isSignedIn() &&
                        isValidId(postId) &&
-                       incoming().postId == postId &&
-                       incoming().userId == request.auth.uid;
+                       incoming().userId == request.auth.uid &&
+                       isValidSocialPost(postId);
+
       allow update: if isSignedIn() &&
-                       existing().userId == request.auth.uid &&
-                       incoming().postId == postId &&
-                       incoming().userId == request.auth.uid;
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+                       isValidId(postId) &&
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().postId == existing().postId &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       isValidSocialPost(postId);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(postId) &&
+                       (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // App Update Configuration (Managed by Super Admin / Admin)
+    // App Configuration (Managed by Verified Admin / Super Admin)
     match /app_config/{configId} {
       allow read: if isSignedIn();
-      allow write: if isSuperAdmin() || isAdmin();
+      allow write: if isAdmin() && (
+        (configId == 'banner' && isValidBannerConfig()) ||
+        (configId == 'update' && isValidUpdateConfig())
+      );
     }
 
-    // Admin Users Directory (ONLY Super Admin can create or delete; Super Admin can NEVER be deleted)
+    // Admin Directory (Managed exclusively by Verified Super Admin; Super Admin can never be removed)
     match /admins/{adminEmail} {
       allow read: if isSignedIn();
-      allow create, update: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() &&
+                               adminEmail == adminEmail.lower() &&
+                               incoming().email is string &&
+                               incoming().email.lower() == adminEmail &&
+                               incoming().role in ['ADMIN', 'SUPER_ADMIN'];
       allow delete: if isSuperAdmin() && adminEmail != 'jabedbsjb5.ss@gmail.com';
     }
   }

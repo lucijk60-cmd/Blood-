@@ -2,51 +2,73 @@ package com.example.data.repository
 
 import android.content.Context
 import android.net.Uri
-import com.example.R
+import android.provider.OpenableColumns
+import com.example.data.model.AdminUser
+import com.example.data.model.AppUpdateConfig
 import com.example.data.model.BloodRequest
+import com.example.data.model.HomeBannerConfig
 import com.example.data.model.SocialPost
 import com.example.data.model.UserProfile
+import com.example.util.FirestoreProvider
+import com.example.util.SafeUrlValidator
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.util.UUID
 
-class BloodAlertRepository(private val db: FirebaseFirestore) {
+sealed interface RequestsFeedState {
+    data object Loading : RequestsFeedState
+    data class Ready(val requests: List<BloodRequest>) : RequestsFeedState
+    data class Error(val message: String) : RequestsFeedState
+}
+
+sealed interface SocialFeedState {
+    data object Loading : SocialFeedState
+    data class Ready(val posts: List<SocialPost>) : SocialFeedState
+    data class Error(val message: String) : SocialFeedState
+}
+
+class BloodAlertRepository(
+    private val context: Context,
+    private val db: FirebaseFirestore
+) {
 
     constructor(context: Context) : this(
-        com.example.util.FirestoreProvider.get(context)
+        context = context.applicationContext,
+        db = FirestoreProvider.get(context)
     )
 
-    private val auth = FirebaseAuth.getInstance()
-    private val storage = FirebaseStorage.getInstance()
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private val storage: FirebaseStorage by lazy { FirebaseStorage.getInstance() }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("রক্তদাতা বা গ্রহীতাকে অবশ্যই Google অ্যাকাউন্টে সাইন ইন থাকতে হবে।")
+            ?: throw IllegalStateException("রক্তদাতা বা গ্রহীতাকে অবশ্যই Google অ্যাকান্টে সাইন ইন থাকতে হবে।")
     }
 
-    /**
-     * Observes current user profile in real-time.
-     */
     fun observeUserProfile(userId: String): Flow<UserProfile?> = callbackFlow {
         val docRef = db.collection("users").document(userId)
         val registration = docRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
                 handleFirestoreError(error, OperationType.GET, docRef.path)
-                close(error)
+                trySend(null)
                 return@addSnapshotListener
             }
             if (snapshot != null && snapshot.exists()) {
-                val profile = snapshot.toObject(UserProfile::class.java)
-                trySend(profile)
+                trySend(snapshot.toObject(UserProfile::class.java))
             } else {
                 trySend(null)
             }
@@ -59,39 +81,38 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
         emit(null)
     }
 
-    /**
-     * Saves or updates user profile.
-     */
     suspend fun saveUserProfile(profile: UserProfile): Result<Unit> {
         val uid = requireUserId()
         val docRef = db.collection("users").document(uid)
         return try {
+            val cleanGroup = profile.bloodGroup.trim().uppercase()
+            if (cleanGroup !in VALID_BLOOD_GROUPS) {
+                return Result.failure(IllegalArgumentException("সঠিক রক্তের গ্রুপ নির্বাচন করুন।"))
+            }
             val existingSnapshot = docRef.get().await()
-            val payload = profile.toMap().toMutableMap()
+            val payload = profile.copy(
+                name = profile.name.trim().ifBlank { "রক্তদাতা" }.take(100),
+                bloodGroup = cleanGroup
+            ).toMap().toMutableMap()
             payload["userId"] = uid
             auth.currentUser?.email?.let { payload["email"] = it }
             if (!existingSnapshot.exists()) {
                 payload["createdAt"] = FieldValue.serverTimestamp()
             } else {
-                val existingCreatedAt = existingSnapshot.get("createdAt")
-                if (existingCreatedAt != null) {
-                    payload["createdAt"] = existingCreatedAt
-                }
+                existingSnapshot.get("createdAt")?.let { payload["createdAt"] = it }
             }
             payload["updatedAt"] = FieldValue.serverTimestamp()
 
             docRef.set(payload).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Automatically initializes or syncs essential user profile state (location, donor status)
-     * using Firestore merge so that other users and the 30km radius system can detect them.
-     */
     suspend fun autoSyncUserProfile(
         uid: String,
         name: String?,
@@ -109,38 +130,83 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             )
             if (!existing.exists()) {
                 updates["createdAt"] = FieldValue.serverTimestamp()
-                updates["name"] = name ?: "রক্তদাতা"
+                updates["name"] = name?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "রক্তদাতা"
                 updates["isAvailableDonor"] = true
                 updates["notificationsEnabled"] = true
                 updates["bloodGroup"] = "O+"
                 updates["hasLocation"] = false
+            } else {
+                existing.get("createdAt")?.let { updates["createdAt"] = it }
             }
-            email?.let { updates["email"] = it }
-            if (latitude != null && longitude != null) {
+            email?.takeIf { it.isNotBlank() }?.let { updates["email"] = it.take(160) }
+            if (latitude != null && longitude != null &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0 &&
+                !(latitude == 0.0 && longitude == 0.0)
+            ) {
                 updates["latitude"] = latitude
                 updates["longitude"] = longitude
                 updates["hasLocation"] = true
-                locationName?.let { updates["locationName"] = it }
+                locationName?.trim()?.takeIf { it.isNotBlank() }?.let {
+                    updates["locationName"] = it.take(180)
+                }
             }
             docRef.set(updates, SetOptions.merge()).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Observes all active emergency blood requests.
-     */
+    fun observeActiveRequestsState(): Flow<RequestsFeedState> = callbackFlow {
+        trySend(RequestsFeedState.Loading)
+        val query = db.collection("requests").whereEqualTo("status", "ACTIVE")
+        val registration = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.LIST, "requests")
+                trySend(
+                    RequestsFeedState.Error(
+                        error.localizedMessage ?: "সক্রিয় আবেদন লোড করা যায়নি।"
+                    )
+                )
+                return@addSnapshotListener
+            }
+            val list = snapshot?.documents?.mapNotNull { doc ->
+                doc.toObject(BloodRequest::class.java)?.copy(
+                    requestId = doc.id,
+                    createdAt = doc.getTimestamp(
+                        "createdAt",
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                )
+            }?.sortedByDescending { it.createdAt?.seconds ?: 0L }.orEmpty()
+            trySend(RequestsFeedState.Ready(list))
+        }
+        awaitClose { registration.remove() }
+    }.catch { error ->
+        if (error is Exception) {
+            handleFirestoreError(error, OperationType.LIST, "requests")
+        }
+        emit(RequestsFeedState.Error(error.localizedMessage ?: "তথ্য লোড করতে সমস্যা হয়েছে।"))
+    }
+
     fun observeActiveRequests(): Flow<List<BloodRequest>> {
         val path = "requests"
         return db.collection(path)
             .whereEqualTo("status", "ACTIVE")
             .snapshots()
             .map { snapshot ->
-                snapshot.toObjects(BloodRequest::class.java)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(BloodRequest::class.java)?.copy(
+                        requestId = doc.id,
+                        createdAt = doc.getTimestamp(
+                            "createdAt",
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    )
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
             .catch { error ->
                 if (error is Exception) {
@@ -150,9 +216,6 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    /**
-     * Observes blood requests created by the current user.
-     */
     fun observeUserRequests(userId: String): Flow<List<BloodRequest>> {
         val path = "requests"
         return db.collection(path)
@@ -170,17 +233,42 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    /**
-     * Submits a new emergency blood request.
-     */
     suspend fun createBloodRequest(request: BloodRequest): Result<String> {
         val uid = requireUserId()
-        val collectionRef = db.collection("requests")
-        val docRef = collectionRef.document()
+        val patientName = request.patientName.trim()
+        val bloodGroup = request.bloodGroup.trim().uppercase()
+        val phone = request.whatsappNumber.trim()
+        val location = request.locationName?.trim().orEmpty()
+
+        if (patientName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("অনুগ্রহ করে রোগীর নাম লিখুন।"))
+        }
+        if (bloodGroup !in VALID_BLOOD_GROUPS) {
+            return Result.failure(IllegalArgumentException("সঠিক রক্তের গ্রুপ নির্বাচন করুন।"))
+        }
+        if (!SafeUrlValidator.isValidPhoneNumber(phone)) {
+            return Result.failure(IllegalArgumentException("সঠিক ১১ ডিজিটের মোবাইল বা WhatsApp নম্বর দিন।"))
+        }
+        if (location.isEmpty()) {
+            return Result.failure(IllegalArgumentException("হাসপাতাল বা এলাকার নাম প্রদান করুন।"))
+        }
+
+        val docRef = db.collection("requests").document()
         val generatedId = docRef.id
 
         return try {
-            val payload = request.toMap().toMutableMap()
+            val cleanRequest = request.copy(
+                requestId = generatedId,
+                userId = uid,
+                patientName = patientName.take(120),
+                bloodGroup = bloodGroup,
+                bagsCount = request.bagsCount.coerceIn(1L, 10L),
+                whatsappNumber = phone.take(25),
+                locationName = location.take(200),
+                reason = request.reason?.trim()?.takeIf { it.isNotBlank() }?.take(300),
+                status = "ACTIVE"
+            )
+            val payload = cleanRequest.toMap().toMutableMap()
             payload["requestId"] = generatedId
             payload["userId"] = uid
             payload["status"] = "ACTIVE"
@@ -189,17 +277,19 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
 
             docRef.set(payload).await()
             Result.success(generatedId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Updates request status (e.g. FULFILLED or CANCELLED).
-     */
     suspend fun updateRequestStatus(requestId: String, newStatus: String): Result<Unit> {
         requireUserId()
+        if (newStatus !in VALID_REQUEST_STATUSES) {
+            return Result.failure(IllegalArgumentException("অবৈধ স্ট্যাটাস।"))
+        }
         val docRef = db.collection("requests").document(requestId)
         return try {
             val updates = mapOf(
@@ -208,31 +298,29 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             )
             docRef.update(updates).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Deletes a blood request (allowed for owner or admin).
-     */
     suspend fun deleteBloodRequest(requestId: String): Result<Unit> {
         requireUserId()
         val docRef = db.collection("requests").document(requestId)
         return try {
             docRef.delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Observes In-App update configuration in real-time.
-     */
-    fun observeAppUpdateConfig(): Flow<com.example.data.model.AppUpdateConfig?> = callbackFlow {
+    fun observeAppUpdateConfig(): Flow<AppUpdateConfig?> = callbackFlow {
         val docRef = db.collection("app_config").document("update")
         val registration = docRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -240,8 +328,7 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
                 return@addSnapshotListener
             }
             if (snapshot != null && snapshot.exists()) {
-                val config = snapshot.toObject(com.example.data.model.AppUpdateConfig::class.java)
-                trySend(config)
+                trySend(snapshot.toObject(AppUpdateConfig::class.java))
             } else {
                 trySend(null)
             }
@@ -251,27 +338,33 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
         emit(null)
     }
 
-    /**
-     * Publishes a new In-App APK update (Super Admin or Admin only).
-     */
-    suspend fun publishAppUpdate(config: com.example.data.model.AppUpdateConfig): Result<Unit> {
+    suspend fun publishAppUpdate(config: AppUpdateConfig): Result<Unit> {
         requireUserId()
+        if (!SafeUrlValidator.isValidHttpUrl(config.apkDownloadUrl, allowBlank = false)) {
+            return Result.failure(IllegalArgumentException("সঠিক HTTPS ডাউনলোড লিংক প্রদান করুন।"))
+        }
+        if (config.latestVersionCode < 1L || config.latestVersionName.isBlank()) {
+            return Result.failure(IllegalArgumentException("সঠিক ভার্সন কোড ও ভার্সন নাম প্রদান করুন।"))
+        }
         val docRef = db.collection("app_config").document("update")
         return try {
-            val payload = config.toMap().toMutableMap()
+            val payload = config.copy(
+                apkDownloadUrl = config.apkDownloadUrl.trim(),
+                latestVersionName = config.latestVersionName.trim().take(32),
+                releaseNotes = config.releaseNotes.trim().take(1000)
+            ).toMap().toMutableMap()
             payload["updatedAt"] = FieldValue.serverTimestamp()
             docRef.set(payload).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Observes Home Screen promotional/awareness banner in real-time.
-     */
-    fun observeHomeBanner(): Flow<com.example.data.model.HomeBannerConfig?> = callbackFlow {
+    fun observeHomeBanner(): Flow<HomeBannerConfig?> = callbackFlow {
         val docRef = db.collection("app_config").document("banner")
         val registration = docRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -279,8 +372,7 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
                 return@addSnapshotListener
             }
             if (snapshot != null && snapshot.exists()) {
-                val config = snapshot.toObject(com.example.data.model.HomeBannerConfig::class.java)
-                trySend(config)
+                trySend(snapshot.toObject(HomeBannerConfig::class.java))
             } else {
                 trySend(null)
             }
@@ -290,38 +382,44 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
         emit(null)
     }
 
-    /**
-     * Updates Home Screen promotional banner (Super Admin or Admin only).
-     */
-    suspend fun updateHomeBanner(config: com.example.data.model.HomeBannerConfig): Result<Unit> {
+    suspend fun updateHomeBanner(config: HomeBannerConfig): Result<Unit> {
         requireUserId()
+        if (!SafeUrlValidator.isValidHttpUrl(config.imageUrl, allowBlank = true)) {
+            return Result.failure(IllegalArgumentException("ছবির লিংকটি অবশ্যই সঠিক HTTP/HTTPS হতে হবে।"))
+        }
+        if (!SafeUrlValidator.isValidHttpUrl(config.clickActionUrl, allowBlank = true)) {
+            return Result.failure(IllegalArgumentException("ক্লিক অ্যাকশন লিংকটি অবশ্যই সঠিক HTTP/HTTPS হতে হবে।"))
+        }
         val docRef = db.collection("app_config").document("banner")
         return try {
-            val payload = config.toMap().toMutableMap()
+            val payload = config.copy(
+                imageUrl = config.imageUrl.trim(),
+                clickActionUrl = config.clickActionUrl.trim(),
+                title = config.title.trim().take(120),
+                subtitle = config.subtitle.trim().take(300)
+            ).toMap().toMutableMap()
             payload["updatedAt"] = FieldValue.serverTimestamp()
             docRef.set(payload).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Observes registered admin list.
-     */
-    fun observeAdmins(): Flow<List<com.example.data.model.AdminUser>> {
+    fun observeAdmins(): Flow<List<AdminUser>> {
         val path = "admins"
         return db.collection(path)
             .snapshots()
             .map { snapshot ->
-                val list = snapshot.toObjects(com.example.data.model.AdminUser::class.java).toMutableList()
-                // Ensure Super Admin is always present at top
-                if (list.none { it.email.equals(com.example.data.model.AdminUser.SUPER_ADMIN_EMAIL, ignoreCase = true) }) {
+                val list = snapshot.toObjects(AdminUser::class.java).toMutableList()
+                if (list.none { it.email.equals(AdminUser.SUPER_ADMIN_EMAIL, ignoreCase = true) }) {
                     list.add(
                         0,
-                        com.example.data.model.AdminUser(
-                            email = com.example.data.model.AdminUser.SUPER_ADMIN_EMAIL,
+                        AdminUser(
+                            email = AdminUser.SUPER_ADMIN_EMAIL,
                             role = "SUPER_ADMIN",
                             addedBy = "SYSTEM"
                         )
@@ -332,8 +430,8 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             .catch {
                 emit(
                     listOf(
-                        com.example.data.model.AdminUser(
-                            email = com.example.data.model.AdminUser.SUPER_ADMIN_EMAIL,
+                        AdminUser(
+                            email = AdminUser.SUPER_ADMIN_EMAIL,
                             role = "SUPER_ADMIN",
                             addedBy = "SYSTEM"
                         )
@@ -342,107 +440,208 @@ class BloodAlertRepository(private val db: FirebaseFirestore) {
             }
     }
 
-    /**
-     * Adds a new Admin (ONLY Super Admin can execute).
-     */
     suspend fun addAdmin(targetEmail: String, currentEmail: String?): Result<Unit> {
-        if (!com.example.data.model.AdminUser.isSuperAdmin(currentEmail)) {
-            return Result.failure(IllegalStateException("শুধুমাত্র সুপার অ্যাডমিন (jabedbsjb5.ss@gmail.com) নতুন অ্যাডমিন যোগ করতে পারেন।"))
+        if (!AdminUser.isSuperAdmin(currentEmail)) {
+            return Result.failure(IllegalStateException("শুধুমাত্র সুপার অ্যাডমিন নতুন অ্যাডমিন যোগ করতে পারেন।"))
         }
         val cleanEmail = targetEmail.trim().lowercase()
+        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+            return Result.failure(IllegalArgumentException("সঠিক ইমেইল ঠিকানা লিখুন।"))
+        }
         val docRef = db.collection("admins").document(cleanEmail)
         return try {
             val adminData = mapOf(
                 "email" to cleanEmail,
                 "role" to "ADMIN",
-                "addedBy" to (currentEmail ?: com.example.data.model.AdminUser.SUPER_ADMIN_EMAIL),
+                "addedBy" to (currentEmail?.trim()?.lowercase() ?: AdminUser.SUPER_ADMIN_EMAIL),
                 "addedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(adminData).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Removes an Admin (ONLY Super Admin can remove; Super Admin can NEVER be removed).
-     */
     suspend fun removeAdmin(targetEmail: String, currentEmail: String?): Result<Unit> {
-        if (!com.example.data.model.AdminUser.isSuperAdmin(currentEmail)) {
-            return Result.failure(IllegalStateException("শুধুমাত্র সুপার অ্যাডমিন (jabedbsjb5.ss@gmail.com) অন্য অ্যাডমিনদের রিমুভ করতে পারেন।"))
+        if (!AdminUser.isSuperAdmin(currentEmail)) {
+            return Result.failure(IllegalStateException("শুধুমাত্র সুপার অ্যাডমিন অন্য অ্যাডমিনদের রিমুভ করতে পারেন।"))
         }
-        if (com.example.data.model.AdminUser.isSuperAdmin(targetEmail)) {
-            return Result.failure(IllegalStateException("সুপার অ্যাডমিনকে কখনোই মুছে ফেলা বা ক্ষমতাচ্যুত করা যাবে না!"))
+        if (AdminUser.isSuperAdmin(targetEmail)) {
+            return Result.failure(IllegalStateException("সুপার অ্যাডমিনকে কখনোই মুছে ফেলা যাবে না!"))
         }
         val cleanEmail = targetEmail.trim().lowercase()
         val docRef = db.collection("admins").document(cleanEmail)
         return try {
             docRef.delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /**
-     * Observes all registered donors (Admin only).
-     */
     fun observeAllDonors(): Flow<List<UserProfile>> {
         return db.collection("users")
             .snapshots()
-            .map { snapshot ->
-                snapshot.toObjects(UserProfile::class.java)
-            }
-            .catch {
-                emit(emptyList())
-            }
+            .map { snapshot -> snapshot.toObjects(UserProfile::class.java) }
+            .catch { emit(emptyList()) }
     }
 
-    /** Real-time community feed for the in-app social media area. */
+    fun observeSocialPostsState(): Flow<SocialFeedState> = callbackFlow {
+        trySend(SocialFeedState.Loading)
+        val query = db.collection("social_posts")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(80)
+        val registration = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.LIST, "social_posts")
+                trySend(
+                    SocialFeedState.Error(
+                        error.localizedMessage ?: "কমিউনিটি পোস্ট লোড করা যায়নি।"
+                    )
+                )
+                return@addSnapshotListener
+            }
+            val posts = snapshot?.documents?.mapNotNull { doc ->
+                doc.toObject(SocialPost::class.java)?.copy(
+                    postId = doc.id,
+                    createdAt = doc.getTimestamp(
+                        "createdAt",
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                )
+            }?.sortedByDescending { it.createdAt?.seconds ?: 0L }.orEmpty()
+            trySend(SocialFeedState.Ready(posts))
+        }
+        awaitClose { registration.remove() }
+    }.catch { error ->
+        if (error is Exception) {
+            handleFirestoreError(error, OperationType.LIST, "social_posts")
+        }
+        emit(SocialFeedState.Error(error.localizedMessage ?: "পোস্ট লোড করতে সমস্যা হয়েছে।"))
+    }
+
     fun observeSocialPosts(): Flow<List<SocialPost>> {
         return db.collection("social_posts")
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(80)
             .snapshots()
             .map { snapshot ->
-                snapshot.toObjects(SocialPost::class.java)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(SocialPost::class.java)?.copy(
+                        postId = doc.id,
+                        createdAt = doc.getTimestamp(
+                            "createdAt",
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    )
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
-            .catch {
+            .catch { error ->
+                if (error is Exception) {
+                    handleFirestoreError(error, OperationType.LIST, "social_posts")
+                }
                 emit(emptyList())
             }
     }
 
-    /** Creates a post owned by the currently authenticated Gmail/Firebase account. */
     suspend fun createSocialPost(post: SocialPost): Result<String> {
         val uid = requireUserId()
+        val cleanCaption = post.caption.trim().take(1500)
+        val cleanImageUrl = post.imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanCaption.isEmpty() && cleanImageUrl == null) {
+            return Result.failure(IllegalArgumentException("পোস্ট করার জন্য ছবি অথবা বার্তা লিখুন।"))
+        }
+        if (cleanImageUrl != null && !SafeUrlValidator.isValidHttpUrl(cleanImageUrl, allowBlank = false)) {
+            return Result.failure(IllegalArgumentException("ছবির লিংকটি নিরাপদ নয়।"))
+        }
+
         val docRef = db.collection("social_posts").document()
         return try {
-            val payload = post.toMap().toMutableMap()
+            val cleanPost = post.copy(
+                postId = docRef.id,
+                userId = uid,
+                authorName = post.authorName.trim().ifBlank { "রক্তদাতা" }.take(100),
+                authorEmail = post.authorEmail.trim().take(160),
+                caption = cleanCaption,
+                imageUrl = cleanImageUrl,
+                location = post.location?.trim()?.takeIf { it.isNotBlank() }?.take(180),
+                likeCount = post.likeCount.coerceAtLeast(0L)
+            )
+            val payload = cleanPost.toMap().toMutableMap()
             payload["postId"] = docRef.id
             payload["userId"] = uid
             payload["createdAt"] = FieldValue.serverTimestamp()
             payload["updatedAt"] = FieldValue.serverTimestamp()
             docRef.set(payload).await()
             Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docRef.path)
             Result.failure(e)
         }
     }
 
-    /** Uploads a gallery-selected image to the owner's private path and returns its public download URL. */
+    suspend fun deleteSocialPost(postId: String): Result<Unit> {
+        requireUserId()
+        val docRef = db.collection("social_posts").document(postId)
+        return try {
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun uploadSocialImage(uri: Uri): Result<String> {
         val uid = requireUserId()
         return try {
-            val fileName = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}.jpg"
+            val resolver = context.contentResolver
+            val mimeType = resolver.getType(uri)?.lowercase() ?: "image/jpeg"
+            if (mimeType !in ALLOWED_IMAGE_MIMES) {
+                return Result.failure(IllegalArgumentException("শুধুমাত্র JPG, PNG অথবা WEBP ছবি আপলোড করা যাবে।"))
+            }
+            val sizeBytes = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (idx != -1 && cursor.moveToFirst()) cursor.getLong(idx) else -1L
+            } ?: -1L
+            if (sizeBytes > MAX_SOCIAL_IMAGE_BYTES) {
+                return Result.failure(IllegalArgumentException("ছবির আকার ১০ মেগাবাইটের বেশি হতে পারবে না।"))
+            }
+
+            val ext = when (mimeType) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+            }
+            val fileName = "${System.currentTimeMillis()}_${UUID.randomUUID()}.$ext"
             val ref = storage.reference.child("social_posts/$uid/$fileName")
-            ref.putFile(uri).await()
+            val metadata = StorageMetadata.Builder()
+                .setContentType(mimeType)
+                .build()
+            ref.putFile(uri, metadata).await()
             Result.success(ref.downloadUrl.await().toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    companion object {
+        private val VALID_BLOOD_GROUPS = setOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-")
+        private val VALID_REQUEST_STATUSES = setOf("ACTIVE", "FULFILLED", "CANCELLED")
+        private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
+        private const val MAX_SOCIAL_IMAGE_BYTES = 10L * 1024L * 1024L
     }
 }

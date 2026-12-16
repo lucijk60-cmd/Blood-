@@ -1,10 +1,13 @@
 package com.example.data.model
 
+import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
+@Keep
 @IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",
@@ -13,6 +16,8 @@ data class UserProfile(
     val name: String = "",
     val bloodGroup: String = "O+",
     val phone: String? = null,
+    @get:PropertyName("isAvailableDonor")
+    @PropertyName("isAvailableDonor")
     val isAvailableDonor: Boolean = true,
     val latitude: Double? = null,
     val longitude: Double? = null,
@@ -33,11 +38,11 @@ data class UserProfile(
             "hasLocation" to hasLocation,
             "notificationsEnabled" to notificationsEnabled
         )
-        phone?.let { map["phone"] = it }
+        phone?.takeIf { it.isNotBlank() }?.let { map["phone"] = it }
         latitude?.let { map["latitude"] = it }
         longitude?.let { map["longitude"] = it }
-        locationName?.let { map["locationName"] = it }
-        fcmToken?.let { map["fcmToken"] = it }
+        locationName?.takeIf { it.isNotBlank() }?.let { map["locationName"] = it }
+        fcmToken?.takeIf { it.isNotBlank() }?.let { map["fcmToken"] = it }
         return map
     }
 }

@@ -7,19 +7,32 @@
       "properties": {
         "userId": { "type": "string", "description": "Authenticated user UID" },
         "name": { "type": "string", "description": "Full name of the user" },
-        "bloodGroup": { "type": "string", "description": "Blood group e.g. A+, B+, etc." },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"], "description": "Blood group e.g. A+, B+, etc." },
         "phone": { "type": "string", "description": "Optional contact number" },
+        "email": { "type": "string", "description": "Optional authenticated email" },
         "isAvailableDonor": { "type": "boolean", "description": "Whether user is available to donate blood" },
         "latitude": { "type": "number", "description": "Last known latitude" },
         "longitude": { "type": "number", "description": "Last known longitude" },
         "hasLocation": { "type": "boolean", "description": "Whether coordinates are available" },
         "locationName": { "type": "string", "description": "District or area name" },
         "notificationsEnabled": { "type": "boolean", "description": "Whether notifications are enabled" },
-        "fcmToken": { "type": "string", "description": "FCM device registration token for push alerts" },
+        "fcmToken": { "type": "string", "description": "Primary FCM device registration token for push alerts" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via serverTimestamp()" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp via serverTimestamp()" }
       },
       "required": ["userId", "name", "bloodGroup", "isAvailableDonor", "createdAt"]
+    },
+    "DeviceToken": {
+      "title": "DeviceToken",
+      "description": "Per-device FCM registration token stored under users/{userId}/devices/{deviceId}",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "token": { "type": "string", "description": "FCM registration token" },
+        "platform": { "type": "string", "enum": ["android"], "description": "Client platform" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Token sync timestamp" }
+      },
+      "required": ["userId", "token", "platform"]
     },
     "BloodRequest": {
       "title": "BloodRequest",
@@ -29,7 +42,7 @@
         "requestId": { "type": "string", "description": "Request document ID" },
         "userId": { "type": "string", "description": "Requester UID" },
         "patientName": { "type": "string", "description": "Patient or contact person name" },
-        "bloodGroup": { "type": "string", "description": "Needed blood group" },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"], "description": "Needed blood group" },
         "bagsCount": { "type": "integer", "description": "Number of bags required" },
         "reason": { "type": "string", "description": "Reason for blood request" },
         "whatsappNumber": { "type": "string", "description": "WhatsApp contact number" },
@@ -42,20 +55,54 @@
       },
       "required": ["requestId", "userId", "patientName", "bloodGroup", "bagsCount", "whatsappNumber", "status", "createdAt"]
     },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Community awareness post or photo shared by signed-in donors",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "description": "Post document ID" },
+        "userId": { "type": "string", "description": "Author UID" },
+        "authorName": { "type": "string", "description": "Author display name" },
+        "authorEmail": { "type": "string", "description": "Author email" },
+        "caption": { "type": "string", "description": "Post message or caption" },
+        "imageUrl": { "type": "string", "description": "Optional HTTPS image URL in Firebase Storage" },
+        "location": { "type": "string", "description": "Optional location label" },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional topic tags" },
+        "likeCount": { "type": "integer", "description": "Non-negative reaction count" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp" }
+      },
+      "required": ["postId", "userId", "authorName", "caption"]
+    },
     "AppUpdateConfig": {
       "title": "AppUpdateConfig",
-      "description": "In-app direct update configuration managed by Super Admin",
+      "description": "In-app direct update configuration managed by Admin / Super Admin",
       "type": "object",
       "properties": {
         "latestVersionCode": { "type": "integer", "description": "Latest APK version code" },
-        "latestVersionName": { "type": "string", "description": "Latest APK version name e.g. 1.2" },
-        "apkDownloadUrl": { "type": "string", "description": "Direct download URL for the APK" },
+        "latestVersionName": { "type": "string", "description": "Latest APK version name e.g. 1.9" },
+        "apkDownloadUrl": { "type": "string", "description": "Direct HTTPS download URL for the APK" },
         "releaseNotes": { "type": "string", "description": "What's new in this update in Bengali" },
         "forceUpdate": { "type": "boolean", "description": "Whether update is mandatory" },
         "updatedBy": { "type": "string", "description": "Admin email who published update" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
       },
       "required": ["latestVersionCode", "latestVersionName", "apkDownloadUrl"]
+    },
+    "HomeBannerConfig": {
+      "title": "HomeBannerConfig",
+      "description": "Home screen awareness banner configuration managed by Admin / Super Admin",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string", "description": "Banner image HTTPS URL or empty for built-in art" },
+        "title": { "type": "string", "description": "Banner title in Bengali" },
+        "subtitle": { "type": "string", "description": "Banner subtitle in Bengali" },
+        "clickActionUrl": { "type": "string", "description": "Optional HTTPS click target URL" },
+        "isVisible": { "type": "boolean", "description": "Whether the home banner is displayed" },
+        "updatedBy": { "type": "string", "description": "Admin email who updated banner" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["imageUrl", "title", "subtitle", "clickActionUrl", "isVisible", "updatedBy"]
     },
     "AdminUser": {
       "title": "AdminUser",
@@ -75,13 +122,25 @@
       "schema": "UserProfile",
       "description": "Stores private user and donor profile details"
     },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": "DeviceToken",
+      "description": "Stores per-device FCM registration tokens for the user"
+    },
     "/requests/{requestId}": {
       "schema": "BloodRequest",
       "description": "Stores active and past blood donation requests for 30km emergency alerts"
     },
-    "/app_config/{configId}": {
+    "/social_posts/{postId}": {
+      "schema": "SocialPost",
+      "description": "Stores community blood donor posts and awareness photos"
+    },
+    "/app_config/update": {
       "schema": "AppUpdateConfig",
-      "description": "Stores in-app update and version configurations"
+      "description": "Stores in-app APK update configuration"
+    },
+    "/app_config/banner": {
+      "schema": "HomeBannerConfig",
+      "description": "Stores home screen awareness banner configuration"
     },
     "/admins/{adminEmail}": {
       "schema": "AdminUser",
