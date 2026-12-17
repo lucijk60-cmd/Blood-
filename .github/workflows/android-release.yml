@@ -50,17 +50,28 @@ jobs:
       - name: Prepare google-services.json
         shell: bash
         env:
-          GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GS_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GS_JSON_ALT: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -f app/google-services.json ]; then
             echo "app/google-services.json found in workspace"
-          elif [ -n "$GS_JSON" ]; then
-            printf '%s' "$GS_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
+          elif [ -n "$GS_JSON_B64" ]; then
+            printf '%s' "$GS_JSON_B64" | tr -d '[:space:]' | base64 -d > app/google-services.json
             echo "app/google-services.json generated from GitHub Secret GOOGLE_SERVICES_JSON_BASE64"
+          elif [ -n "$GS_JSON_ALT" ]; then
+            trimmed="$(printf '%s' "$GS_JSON_ALT" | sed -e 's/^[[:space:]]*//')"
+            if [[ "$trimmed" == \{* ]]; then
+              printf '%s\n' "$GS_JSON_ALT" > app/google-services.json
+              echo "app/google-services.json written from raw JSON secret GOOGLE_SERVICES_JSON"
+            else
+              printf '%s' "$GS_JSON_ALT" | tr -d '[:space:]' | base64 -d > app/google-services.json
+              echo "app/google-services.json decoded from Base64 secret GOOGLE_SERVICES_JSON"
+            fi
           else
-            echo "::error::app/google-services.json not found and secrets.GOOGLE_SERVICES_JSON_BASE64 is not configured."
+            echo "::error::app/google-services.json not found and neither secrets.GOOGLE_SERVICES_JSON_BASE64 nor secrets.GOOGLE_SERVICES_JSON is configured."
             exit 1
           fi
+          python3 -m json.tool app/google-services.json > /dev/null
 
       - name: Prepare Signing Keystore
         env:
