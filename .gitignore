@@ -19,3 +19,8 @@ debug.keystore
 *.jks
 release-artifacts/
 *-debug.log
+
+# Node.js tooling (rule tests, Cloud Functions)
+node_modules/
+
+# Local-only Gradle settings

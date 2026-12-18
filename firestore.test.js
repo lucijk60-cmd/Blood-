@@ -239,7 +239,6 @@ test("Authenticated user can create a social post and another user can read it",
       postId,
       userId: ALICE_UID,
       authorName: "Alice Rahman",
-      authorEmail: "alice@example.com",
       caption: "রক্তদানের সচেতনতা",
       likeCount: 0,
       createdAt: new Date(),
@@ -298,3 +297,108 @@ test("User can manage their own FCM device tokens but cannot read or write anoth
   );
 });
 
+test("Social posts must not store the author email (privacy)", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    aliceDb.collection("social_posts").doc("post_with_email").set({
+      postId: "post_with_email",
+      userId: ALICE_UID,
+      authorName: "Alice Rahman",
+      authorEmail: "alice@example.com",
+      caption: "ইমেইল সহ পোস্ট",
+      likeCount: 0,
+      createdAt: new Date(),
+    })
+  );
+});
+
+test("Post owner cannot inflate likeCount but can still edit caption", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const postId = "post_like_test";
+  await assertSucceeds(
+    aliceDb.collection("social_posts").doc(postId).set({
+      postId,
+      userId: ALICE_UID,
+      authorName: "Alice Rahman",
+      caption: "প্রথম লেখা",
+      likeCount: 0,
+      createdAt: new Date(),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("social_posts").doc(postId).update({ likeCount: 9999 })
+  );
+  await assertSucceeds(
+    aliceDb.collection("social_posts").doc(postId).update({ caption: "সম্পাদিত লেখা" })
+  );
+});
+
+test("Admin directory: users can read only their own record; listing is admin-only", async () => {
+  const bobEmail = "bob@example.com";
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("admins").doc(bobEmail).set({
+      email: bobEmail,
+      role: "ADMIN",
+      addedBy: SUPER_ADMIN_EMAIL,
+    });
+    await context.firestore().collection("admins").doc("other-admin@example.com").set({
+      email: "other-admin@example.com",
+      role: "ADMIN",
+      addedBy: SUPER_ADMIN_EMAIL,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com" }).firestore();
+  await assertFails(aliceDb.collection("admins").doc(bobEmail).get());
+  await assertFails(aliceDb.collection("admins").get());
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: bobEmail }).firestore();
+  await assertSucceeds(bobDb.collection("admins").doc(bobEmail).get());
+  await assertFails(bobDb.collection("admins").doc("other-admin@example.com").get());
+  await assertFails(bobDb.collection("admins").get());
+
+  const adminDb = testEnv.authenticatedContext(SUPER_ADMIN_UID, {
+    email: SUPER_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(adminDb.collection("admins").get());
+});
+
+test("Unverified users cannot list admins even if their email is a super admin", async () => {
+  const spoofedDb = testEnv.authenticatedContext("spoof_uid", {
+    email: SUPER_ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  await assertFails(spoofedDb.collection("admins").get());
+});
+
+test("Rate-limit and internal collections are never accessible from clients", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(aliceDb.collection("rate_limits").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("rate_limits").doc(ALICE_UID).set({ count: 0 }));
+});
+
+test("App update config rejects plain-HTTP APK download links", async () => {
+  const adminDb = testEnv.authenticatedContext(SUPER_ADMIN_UID, {
+    email: SUPER_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const base = {
+    latestVersionCode: 12,
+    latestVersionName: "1.11",
+    forceUpdate: false,
+    releaseNotes: "নতুন সংস্করণ",
+  };
+  await assertFails(
+    adminDb.collection("app_config").doc("update").set({
+      ...base,
+      apkDownloadUrl: "http://example.com/app.apk",
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("update").set({
+      ...base,
+      apkDownloadUrl: "https://example.com/app.apk",
+    })
+  );
+});

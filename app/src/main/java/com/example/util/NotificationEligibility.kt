@@ -96,6 +96,16 @@ object SafeUrlValidator {
         return HTTP_URL_REGEX.matches(trimmed)
     }
 
+    /**
+     * App-update APK links must use HTTPS so that a network attacker cannot swap
+     * the installer binary for a malicious one.
+     */
+    fun isValidHttpsUrl(url: String?, allowBlank: Boolean = false): Boolean {
+        if (!isValidHttpUrl(url, allowBlank)) return false
+        val trimmed = url?.trim().orEmpty()
+        return trimmed.isEmpty() || trimmed.startsWith("https://", ignoreCase = true)
+    }
+
     fun openSafeWebUrl(context: Context, url: String?): Boolean {
         val trimmed = url?.trim().orEmpty()
         if (!isValidHttpUrl(trimmed, allowBlank = false)) {

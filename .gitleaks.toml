@@ -1,0 +1,18 @@
+# Gitleaks configuration for Blood Donor Alert
+# Firebase Android *client* identifiers (project id, app id, client API key starting with "AIza")
+# are public by design and are shipped inside every APK; they are protected by security rules,
+# API-key restrictions and App Check. Only server secrets (service accounts, private keys,
+# Gemini/server keys, passwords) must never be committed.
+
+title = "Blood Donor Alert gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Firebase client configuration"
+paths = [
+  '''(^|/)google-services.*\.json$''',
+  '''^app/build/.*$''',
+  '''^firebase\.json$'''
+]

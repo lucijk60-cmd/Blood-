@@ -63,7 +63,6 @@
         "postId": { "type": "string", "description": "Post document ID" },
         "userId": { "type": "string", "description": "Author UID" },
         "authorName": { "type": "string", "description": "Author display name" },
-        "authorEmail": { "type": "string", "description": "Author email" },
         "caption": { "type": "string", "description": "Post message or caption" },
         "imageUrl": { "type": "string", "description": "Optional HTTPS image URL in Firebase Storage" },
         "location": { "type": "string", "description": "Optional location label" },

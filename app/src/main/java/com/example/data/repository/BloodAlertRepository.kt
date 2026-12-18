@@ -340,7 +340,7 @@ class BloodAlertRepository(
 
     suspend fun publishAppUpdate(config: AppUpdateConfig): Result<Unit> {
         requireUserId()
-        if (!SafeUrlValidator.isValidHttpUrl(config.apkDownloadUrl, allowBlank = false)) {
+        if (!SafeUrlValidator.isValidHttpsUrl(config.apkDownloadUrl, allowBlank = false)) {
             return Result.failure(IllegalArgumentException("সঠিক HTTPS ডাউনলোড লিংক প্রদান করুন।"))
         }
         if (config.latestVersionCode < 1L || config.latestVersionName.isBlank()) {
@@ -407,6 +407,22 @@ class BloodAlertRepository(
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
+    }
+
+    /**
+     * Live admin status for the signed-in user.
+     * Reads only the caller's own `admins/{email}` document so that the full
+     * admin directory is never exposed to ordinary users.
+     */
+    fun observeIsAdmin(email: String?): Flow<Boolean> {
+        val cleanEmail = email?.trim()?.lowercase()
+        if (cleanEmail.isNullOrBlank() || !cleanEmail.contains("@")) {
+            return kotlinx.coroutines.flow.flowOf(false)
+        }
+        return db.collection("admins").document(cleanEmail)
+            .snapshots()
+            .map { snapshot -> snapshot.exists() }
+            .catch { emit(false) }
     }
 
     fun observeAdmins(): Flow<List<AdminUser>> {
@@ -568,7 +584,6 @@ class BloodAlertRepository(
                 postId = docRef.id,
                 userId = uid,
                 authorName = post.authorName.trim().ifBlank { "রক্তদাতা" }.take(100),
-                authorEmail = post.authorEmail.trim().take(160),
                 caption = cleanCaption,
                 imageUrl = cleanImageUrl,
                 location = post.location?.trim()?.takeIf { it.isNotBlank() }?.take(180),

@@ -13,7 +13,6 @@ data class SocialPost(
     val postId: String = "",
     val userId: String = "",
     val authorName: String = "রক্তদাতা",
-    val authorEmail: String = "",
     val caption: String = "",
     val imageUrl: String? = null,
     val location: String? = null,
@@ -27,7 +26,6 @@ data class SocialPost(
             "postId" to postId,
             "userId" to userId,
             "authorName" to authorName,
-            "authorEmail" to authorEmail,
             "caption" to caption,
             "tags" to tags.take(10),
             "likeCount" to likeCount.coerceAtLeast(0L)

@@ -1,4 +1,7 @@
-name: Build Blood Alert APK (CI)
+name: Android CI
+
+# Build, test, lint and Firestore-rule / Cloud-Function checks.
+# All third-party actions are pinned to verified commit SHAs.
 
 on:
   push:
@@ -6,6 +9,7 @@ on:
       - main
       - master
       - develop
+      - "agent/**"
   pull_request:
     branches:
       - main
@@ -28,47 +32,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
-  build:
-    name: Test and Build Blood Alert APK
+  android:
+    name: Test, Lint and Build APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
+      - name: Checkout source code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
-      - name: Set up Java JDK 21
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
 
-      - name: Make Gradle Wrapper Executable
-        shell: bash
-        run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-          else
-            echo "::error::gradlew not found!"
-            exit 1
-          fi
-
-      - name: Configure .env
-        shell: bash
-        env:
-          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -n "$GEMINI_SECRET" ]; then
-            echo "GEMINI_API_KEY=$GEMINI_SECRET" > .env
-          elif [ -f .env.example ]; then
-            cp .env.example .env
-          else
-            touch .env
-          fi
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
 
       - name: Prepare google-services.json
         shell: bash
@@ -76,85 +65,150 @@ jobs:
           GS_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           GS_JSON_ALT: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -f app/google-services.json ]; then
-            echo "app/google-services.json found in workspace"
-          elif [ -n "$GS_JSON_B64" ]; then
+          # Precedence: repository file < raw/Base64 secret override.
+          # app/google-services.json holds only public Firebase *client* identifiers
+          # (package name, project id, app id, client API key). It is not a server secret;
+          # data access is protected by Firestore/Storage rules and (when enabled) App Check.
+          if [ -n "$GS_JSON_B64" ]; then
             printf '%s' "$GS_JSON_B64" | tr -d '[:space:]' | base64 -d > app/google-services.json
-            echo "app/google-services.json generated from GitHub Secret GOOGLE_SERVICES_JSON_BASE64"
+            echo "Used GOOGLE_SERVICES_JSON_BASE64 secret"
           elif [ -n "$GS_JSON_ALT" ]; then
             trimmed="$(printf '%s' "$GS_JSON_ALT" | sed -e 's/^[[:space:]]*//')"
             if [[ "$trimmed" == \{* ]]; then
               printf '%s\n' "$GS_JSON_ALT" > app/google-services.json
-              echo "app/google-services.json written from raw JSON secret GOOGLE_SERVICES_JSON"
             else
               printf '%s' "$GS_JSON_ALT" | tr -d '[:space:]' | base64 -d > app/google-services.json
-              echo "app/google-services.json decoded from Base64 secret GOOGLE_SERVICES_JSON"
             fi
+            echo "Used GOOGLE_SERVICES_JSON secret"
+          elif [ -f app/google-services.json ]; then
+            echo "Using repository app/google-services.json"
           else
-            echo "::error::app/google-services.json not found and neither secrets.GOOGLE_SERVICES_JSON_BASE64 nor secrets.GOOGLE_SERVICES_JSON is configured."
-            exit 1
+            echo "::warning::app/google-services.json is missing; building without Firebase configuration (runtime Firebase features will be unavailable)."
+            exit 0
           fi
           python3 -m json.tool app/google-services.json > /dev/null
 
-      - name: Setup Debug Keystore
+      - name: Prepare debug keystore
         shell: bash
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
-          elif [ ! -f debug.keystore ]; then
+          if [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated ephemeral debug.keystore"
           fi
+          chmod 600 debug.keystore
 
-      - name: Run Unit Tests
-        shell: bash
+      - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
-      - name: Build Debug APK
-        if: "${{ github.event.inputs.build_type == 'debug' || github.event_name != 'workflow_dispatch' }}"
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Build debug APK
+        if: ${{ github.event.inputs.build_type != 'release' }}
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Build Release APK
-        if: "${{ github.event.inputs.build_type == 'release' }}"
+      - name: Build signed release APK
+        if: ${{ github.event.inputs.build_type == 'release' }}
         env:
           KS_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
           KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KS="$GITHUB_WORKSPACE/my-upload-key.jks"
-          if [ -n "$KS_BASE64" ]; then
-            echo "$KS_BASE64" | base64 -d > "$KS"
-            export KEYSTORE_PATH="$KS"
-            export STORE_PASSWORD="$KS_STORE_PASS"
-            export KEY_PASSWORD="$KS_KEY_PASS"
-          else
-            cp debug.keystore "$KS"
-            export KEYSTORE_PATH="$KS"
-            export STORE_PASSWORD="android"
-            export KEY_PASSWORD="android"
+          if [ -z "$KS_BASE64" ] || [ -z "$KS_STORE_PASS" ] || [ -z "$KS_KEY_PASS" ]; then
+            echo "::error::Release signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are required. Refusing to sign a release with a debug key."
+            exit 1
           fi
+          KS="$GITHUB_WORKSPACE/my-upload-key.jks"
+          printf '%s' "$KS_BASE64" | tr -d '[:space:]' | base64 -d > "$KS"
+          export KEYSTORE_PATH="$KS" STORE_PASSWORD="$KS_STORE_PASS" KEY_PASSWORD="$KS_KEY_PASS"
           ./gradlew assembleRelease --stacktrace
 
-      - name: Package APK for Download
-        shell: bash
+      - name: Resolve app version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          echo "name=${VERSION_NAME:-dev}" >> "$GITHUB_OUTPUT"
+
+      - name: Package APK
         run: |
           mkdir -p dist
-          if compgen -G "app/build/outputs/apk/release/*.apk" > /dev/null; then
-            cp app/build/outputs/apk/release/*.apk dist/BloodAlert-v1.10-release.apk
-          fi
-          if compgen -G "app/build/outputs/apk/debug/*.apk" > /dev/null; then
-            cp app/build/outputs/apk/debug/*.apk dist/BloodAlert-v1.10.apk
-          fi
+          cp app/build/outputs/apk/release/*.apk "dist/BloodAlert-v${{ steps.version.outputs.name }}-release.apk" 2>/dev/null || true
+          cp app/build/outputs/apk/debug/*.apk "dist/BloodAlert-v${{ steps.version.outputs.name }}-debug.apk" 2>/dev/null || true
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -la dist/
 
-      - name: Upload BloodAlert APK Artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: BloodAlert-v1.10-APK
-          path: dist/*.apk
+          name: BloodAlert-v${{ steps.version.outputs.name }}-APK
+          path: dist/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-lint-report
+          path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  firestore-rules:
+    name: Firestore security-rule tests (emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 (required by the Firebase emulator)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install test tooling
+        run: npm ci
+
+      - name: Run rules tests
+        run: npm run test:rules
+
+  cloud-functions:
+    name: Cloud Functions tests and audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Dependency audit (high and above)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run unit tests
+        run: node --test index.test.js

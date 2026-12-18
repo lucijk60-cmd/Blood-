@@ -3,7 +3,8 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,9 @@ fun BloodGroupSelectorGrid(
 ) {
     val semantic = LocalAppSemanticColors.current
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         listOf(ALL_BLOOD_GROUPS.take(4), ALL_BLOOD_GROUPS.drop(4)).forEach { rowGroups ->
@@ -97,7 +100,7 @@ fun BloodGroupSelectorGrid(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.RadioButton) { onSelectGroup(group) }
+                            .selectable(selected = isSelected, role = Role.RadioButton) { onSelectGroup(group) }
                             .testTag("${testTagPrefix}_$group"),
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.subtleSurface,

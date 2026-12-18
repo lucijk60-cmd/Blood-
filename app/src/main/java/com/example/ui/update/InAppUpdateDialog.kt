@@ -243,7 +243,7 @@ fun InAppUpdateDialog(
 }
 
 private fun downloadAndInstallApk(context: Context, downloadUrl: String) {
-    if (!SafeUrlValidator.isValidHttpUrl(downloadUrl, allowBlank = false)) {
+    if (!SafeUrlValidator.isValidHttpsUrl(downloadUrl, allowBlank = false)) {
         Toast.makeText(context, "নিরাপদ আপডেট লিংক পাওয়া যায়নি।", Toast.LENGTH_LONG).show()
         return
     }
