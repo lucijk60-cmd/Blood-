@@ -249,6 +249,34 @@ test("Authenticated user can create a social post and another user can read it",
   await assertSucceeds(bobDb.collection("social_posts").doc(postId).get());
 });
 
+test("Authenticated user can list community posts in the feed; anonymous listing is denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertSucceeds(
+    aliceDb.collection("social_posts").doc("post_feed_list_001").set({
+      postId: "post_feed_list_001",
+      userId: ALICE_UID,
+      authorName: "Alice Rahman",
+      caption: "রক্তদানের গল্প",
+      likeCount: 0,
+      createdAt: new Date(),
+    })
+  );
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const feedQuery = bobDb.collection("social_posts")
+    .orderBy("createdAt", "desc")
+    .limit(80);
+  await assertSucceeds(feedQuery.get());
+
+  const anonymousDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(
+    anonymousDb.collection("social_posts")
+      .orderBy("createdAt", "desc")
+      .limit(80)
+      .get()
+  );
+});
+
 test("A user cannot create a social post for another user or inject unsafe imageUrl", async () => {
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   await assertFails(

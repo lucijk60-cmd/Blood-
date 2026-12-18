@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
@@ -38,7 +39,7 @@ sealed interface RequestsFeedState {
 sealed interface SocialFeedState {
     data object Loading : SocialFeedState
     data class Ready(val posts: List<SocialPost>) : SocialFeedState
-    data class Error(val message: String) : SocialFeedState
+    data class Error(val message: String, val errorCode: String? = null) : SocialFeedState
 }
 
 class BloodAlertRepository(
@@ -519,7 +520,8 @@ class BloodAlertRepository(
                 handleFirestoreError(error, OperationType.LIST, "social_posts")
                 trySend(
                     SocialFeedState.Error(
-                        error.localizedMessage ?: "কমিউনিটি পোস্ট লোড করা যায়নি।"
+                        error.localizedMessage ?: "কমিউনিটি পোস্ট লোড করা যায়নি।",
+                        (error as? FirebaseFirestoreException)?.code?.name
                     )
                 )
                 return@addSnapshotListener
@@ -540,7 +542,12 @@ class BloodAlertRepository(
         if (error is Exception) {
             handleFirestoreError(error, OperationType.LIST, "social_posts")
         }
-        emit(SocialFeedState.Error(error.localizedMessage ?: "পোস্ট লোড করতে সমস্যা হয়েছে।"))
+        emit(
+            SocialFeedState.Error(
+                error.localizedMessage ?: "পোস্ট লোড করতে সমস্যা হয়েছে।",
+                (error as? FirebaseFirestoreException)?.code?.name
+            )
+        )
     }
 
     fun observeSocialPosts(): Flow<List<SocialPost>> {
