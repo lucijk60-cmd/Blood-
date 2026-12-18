@@ -108,6 +108,8 @@ See `SECURITY_AUDIT_REPORT.md` for the full table. Summary: 11 fixed, 4 open (re
 
 - `Android CI` on `main` (429e19a): success. `Security Scan` on `main`: success. Both also passed on the PR head.
 - GitHub triggered automatic Dependabot update jobs after security updates were enabled; two of them reported an updater error. The logs require write access and were not visible to the integration, so the cause is unconfirmed (not investigated further). No Dependabot pull requests were created.
+- CodeQL failed once after the merge because the Gradle build cache skipped compilation (CodeQL traced nothing). Fixed by running the analysis build with `--no-build-cache --rerun-tasks` and read-only Gradle cache; the next run passed. One step name containing a colon broke YAML and was corrected with `git commit --amend` + `git push --force-with-lease` on my own just-pushed commit only (no other commits affected; lease-protected).
+- Final state of `main` (8c7e721): `Android CI` success, `Security Scan` success (CodeQL + Gitleaks). Dependency review is skipped on push and runs only on pull requests.
 - GitHub reported 3 moderate Dependabot alerts on `main` (dev-only `firebase-tools` chain: `minimatch`/`glob`). Fixed with npm `overrides` (minimatch 11.0.18, glob 15.0.8); root and `functions/` audits now report 0 vulnerabilities, and rule tests still pass 18/18. Alerts should clear after GitHub re-scans.
 
 ## 12. Remaining work / blockers
