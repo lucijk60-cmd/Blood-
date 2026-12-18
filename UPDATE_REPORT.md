@@ -99,7 +99,9 @@ See `SECURITY_AUDIT_REPORT.md` for the full table. Summary: 11 fixed, 4 open (re
 
 ## 10. GitHub
 
-- Branch `agent/audit-fix-update`, normal commit, pull request into `main`, no force-push, no history rewrite.
+- Branch `agent/audit-fix-update`, normal commits, pull request #1 into `main`, no force-push, no history rewrite.
+- Repository security settings enabled via API: secret scanning, push protection, Dependabot security updates, vulnerability alerts.
+- Gitleaks now runs as a pinned, checksum-verified binary (full history) instead of the unmaintained action wrapper; CodeQL and Gitleaks passed in CI. Dependency Review depends on the dependency graph and was the only failing job in the first run (retried after enabling vulnerability alerts).
 - Commit/PR numbers are reported in the final chat message and in the GitHub PR page.
 
 ## 11. Remaining work / blockers
