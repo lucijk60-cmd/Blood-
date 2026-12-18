@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -70,14 +74,17 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.BloodRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.BloodAlertRepository
 import com.example.data.repository.RequestsFeedState
+import com.example.data.repository.SocialFeedState
 import com.example.ui.components.SemanticStatusBadge
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.GeoUtils
+import com.example.util.SafeUrlValidator
 import com.example.util.WhatsAppHelper
 import kotlinx.coroutines.launch
 
@@ -97,7 +104,8 @@ fun HomeScreen(
     onRefreshLocation: () -> Unit = {},
     isAdmin: Boolean = false,
     isSuperAdmin: Boolean = false,
-    onOpenAdmin: () -> Unit = {}
+    onOpenAdmin: () -> Unit = {},
+    onOpenCommunity: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +114,9 @@ fun HomeScreen(
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
     val filterTabs = listOf("সকল আবেদন", "কাছাকাছি (১০ কিমি)", "৩০ কিমির মধ্যে", "আমার রক্তের গ্রুপ")
     val homeBanner by repository.observeHomeBanner().collectAsState(initial = null)
+    val communityFeedFlow = remember(repository) { repository.observeSocialPostsState() }
+    val communityFeed by communityFeedFlow
+        .collectAsState(initial = SocialFeedState.Loading)
 
     fun checkNotificationPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -393,6 +404,13 @@ fun HomeScreen(
             }
         }
 
+        item {
+            HomeCommunityPreviewCard(
+                feedState = communityFeed,
+                onOpenCommunity = onOpenCommunity
+            )
+        }
+
         // Feed Section Header + Filter Chips
         item {
             Column(
@@ -629,6 +647,138 @@ fun HomeScreen(
                             },
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCommunityPreviewCard(
+    feedState: SocialFeedState,
+    onOpenCommunity: () -> Unit
+) {
+    val semantic = LocalAppSemanticColors.current
+    val latestPost = (feedState as? SocialFeedState.Ready)?.posts?.firstOrNull()
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("home_community_preview"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, semantic.cardBorder),
+        shadowElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "রক্তদাতা কমিউনিটি",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "রক্তের আবেদন ও দাতাদের গল্প—এক জায়গায়",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onOpenCommunity,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_open_community_button")
+                ) {
+                    Text("সব দেখুন")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when (feedState) {
+                SocialFeedState.Loading -> Text(
+                    text = "সাম্প্রতিক কমিউনিটি আপডেট খোঁজা হচ্ছে…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                is SocialFeedState.Error -> Text(
+                    text = "কমিউনিটি আপডেট এখন দেখা যাচ্ছে না। কমিউনিটি খুলে আবার চেষ্টা করুন।",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                is SocialFeedState.Ready -> {
+                    if (latestPost == null) {
+                        Text(
+                            text = "এখনও কোনো পোস্ট নেই। রক্তদানের অভিজ্ঞতা বা সচেতনতামূলক বার্তা শেয়ার করুন।",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = latestPost.authorName.ifBlank { "রক্তদাতা" },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (latestPost.caption.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = latestPost.caption,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        val imageUrl = latestPost.imageUrl?.trim()
+                        if (!imageUrl.isNullOrBlank() &&
+                            SafeUrlValidator.isValidHttpUrl(imageUrl, allowBlank = false)
+                        ) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AsyncImage(
+                                model = imageUrl,
+                                contentDescription = "কমিউনিটির সাম্প্রতিক পোস্টের ছবি",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 120.dp, max = 190.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onOpenCommunity),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 }
             }

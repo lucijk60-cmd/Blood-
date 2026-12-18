@@ -8,10 +8,10 @@ import com.google.firebase.firestore.ServerTimestamp
 @Keep
 @IgnoreExtraProperties
 data class AppUpdateConfig(
-    val latestVersionCode: Long = 14L,
-    val latestVersionName: String = "1.13",
+    val latestVersionCode: Long = 15L,
+    val latestVersionName: String = "1.14",
     val apkDownloadUrl: String = "https://github.com/lucijk60-cmd/Blood-/releases/latest/download/app-release.apk",
-    val releaseNotes: String = "জরুরি রক্তের নোটিফিকেশন ও দ্রুত হোয়াটসঅ্যাপ যোগাযোগ সুবিধা।",
+    val releaseNotes: String = "হোমে জরুরি রক্তের আবেদন ও কমিউনিটি মিডিয়া একসাথে দেখুন।",
     val forceUpdate: Boolean = false,
     val updatedBy: String = AdminUser.SUPER_ADMIN_EMAIL,
     @ServerTimestamp val updatedAt: Timestamp? = null

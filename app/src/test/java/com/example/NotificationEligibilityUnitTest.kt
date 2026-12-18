@@ -197,8 +197,8 @@ class NotificationEligibilityUnitTest {
         assertEquals(0L, socialMap["likeCount"])
 
         val updateCfg = AppUpdateConfig()
-        assertEquals(14L, updateCfg.latestVersionCode)
-        assertEquals("1.13", updateCfg.latestVersionName)
+        assertEquals(15L, updateCfg.latestVersionCode)
+        assertEquals("1.14", updateCfg.latestVersionName)
 
         assertTrue(AdminUser.isSuperAdmin("JABEDBSJB5.SS@GMAIL.COM"))
         assertFalse(AdminUser.isSuperAdmin("user@example.com"))

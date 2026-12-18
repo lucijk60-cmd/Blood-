@@ -246,6 +246,40 @@ service cloud.firestore {
       allow delete: if isSignedIn() &&
                        isValidId(postId) &&
                        (existing().userId == request.auth.uid || isAdmin());
+
+      match /likes/{userId} {
+        allow get, list: if isSignedIn() &&
+                           exists(/databases/$(database)/documents/social_posts/$(postId));
+        allow create: if isOwner(userId) &&
+                         exists(/databases/$(database)/documents/social_posts/$(postId)) &&
+                         incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                         incoming().userId == userId &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && existing().userId == userId;
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn() &&
+                           exists(/databases/$(database)/documents/social_posts/$(postId));
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         exists(/databases/$(database)/documents/social_posts/$(postId)) &&
+                         incoming().keys().hasOnly(['commentId', 'userId', 'authorName', 'text', 'createdAt']) &&
+                         incoming().commentId == commentId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().authorName is string &&
+                         incoming().authorName.size() >= 1 &&
+                         incoming().authorName.size() <= 100 &&
+                         incoming().text is string &&
+                         incoming().text.size() >= 1 &&
+                         incoming().text.size() <= 1000 &&
+                         incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         (existing().userId == request.auth.uid || isAdmin());
+      }
     }
 
     // App Configuration (Managed by Verified Admin / Super Admin)
