@@ -5,7 +5,6 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   // alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
 
@@ -17,8 +16,8 @@ android {
     applicationId = "com.aistudio.blooddonor.alertbd"
     minSdk = 24
     targetSdk = 36
-    versionCode = 11
-    versionName = "1.10"
+    versionCode = 12
+    versionName = "1.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -76,13 +75,8 @@ android {
   }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
+// Secrets are intentionally NOT compiled into the APK. The Gemini API key now lives only
+// in the Cloud Functions secret GEMINI_API_KEY (see functions/index.js).
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
@@ -118,6 +112,7 @@ dependencies {
   implementation(libs.firebase.auth)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.storage)
+  implementation(libs.firebase.functions)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)

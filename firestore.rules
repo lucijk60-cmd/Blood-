@@ -62,6 +62,10 @@ service cloud.firestore {
              url.matches('^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/.*)?$');
     }
 
+    function isValidHttpsUrl(url) {
+      return isValidHttpUrl(url) && url.lower().matches('^https://.*$');
+    }
+
     function isOptionalValidHttpUrl(data, field) {
       return !(field in data) ||
              data[field] == null ||
@@ -139,7 +143,8 @@ service cloud.firestore {
              data.caption.size() <= 1500 &&
              isOptionalValidHttpUrl(data, 'imageUrl') &&
              (hasCaption || hasImage) &&
-             (!('authorEmail' in data) || data.authorEmail == null || (data.authorEmail is string && data.authorEmail.size() <= 160)) &&
+             // Author email must never be stored in publicly listed posts.
+             !('authorEmail' in data) &&
              (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 180)) &&
              (!('tags' in data) || (data.tags is list && data.tags.size() <= 10)) &&
              (!('likeCount' in data) || (data.likeCount is int && data.likeCount >= 0));
@@ -163,7 +168,7 @@ service cloud.firestore {
              data.latestVersionName is string &&
              data.latestVersionName.size() >= 1 &&
              data.latestVersionName.size() <= 32 &&
-             isValidHttpUrl(data.apkDownloadUrl) &&
+             isValidHttpsUrl(data.apkDownloadUrl) &&
              (!('forceUpdate' in data) || data.forceUpdate is bool) &&
              (!('releaseNotes' in data) || (data.releaseNotes is string && data.releaseNotes.size() <= 1000));
     }
@@ -232,6 +237,9 @@ service cloud.firestore {
                        (existing().userId == request.auth.uid || isAdmin()) &&
                        incoming().userId == existing().userId &&
                        incoming().postId == existing().postId &&
+                       // Owners may edit caption/image but cannot inflate like counts.
+                       (isAdmin() || !('likeCount' in existing()) || !('likeCount' in incoming()) ||
+                        incoming().likeCount == existing().likeCount) &&
                        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
                        isValidSocialPost(postId);
 
@@ -251,7 +259,12 @@ service cloud.firestore {
 
     // Admin Directory (Managed exclusively by Verified Super Admin; Super Admin can never be removed)
     match /admins/{adminEmail} {
-      allow read: if isSignedIn();
+      // Any signed-in user may check only their own admin record; the full directory
+      // (which lists privileged accounts) is visible to admins only.
+      allow get: if isSignedIn() && (
+        adminEmail == request.auth.token.email.lower() || isAdmin()
+      );
+      allow list: if isAdmin();
       allow create, update: if isSuperAdmin() &&
                                adminEmail == adminEmail.lower() &&
                                incoming().email is string &&

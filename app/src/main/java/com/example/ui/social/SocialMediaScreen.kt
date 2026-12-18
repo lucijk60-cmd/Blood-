@@ -342,7 +342,6 @@ fun SocialMediaScreen(
                     SocialPost(
                         userId = currentUserId,
                         authorName = userProfile?.name?.takeIf { it.isNotBlank() } ?: "রক্তদাতা",
-                        authorEmail = currentEmail.orEmpty(),
                         caption = caption,
                         imageUrl = imageUrl,
                         location = userProfile?.locationName?.takeIf { it.isNotBlank() }

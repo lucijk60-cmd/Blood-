@@ -197,13 +197,22 @@ class NotificationEligibilityUnitTest {
         assertEquals(0L, socialMap["likeCount"])
 
         val updateCfg = AppUpdateConfig()
-        assertEquals(11L, updateCfg.latestVersionCode)
-        assertEquals("1.10", updateCfg.latestVersionName)
+        assertEquals(12L, updateCfg.latestVersionCode)
+        assertEquals("1.11", updateCfg.latestVersionName)
 
         assertTrue(AdminUser.isSuperAdmin("JABEDBSJB5.SS@GMAIL.COM"))
         assertFalse(AdminUser.isSuperAdmin("user@example.com"))
 
         val guide = DonorHealthChatService.getOfflineDonationGuide("রক্তদানের কতদিন পর আবার দেওয়া যায়?")
         assertTrue(guide.isNotBlank())
+    }
+
+    @Test
+    fun safeUrlValidator_requiresHttpsForAppUpdateApkLinks() {
+        assertTrue(SafeUrlValidator.isValidHttpsUrl("https://github.com/lucijk60-cmd/Blood-/releases/latest/download/app-release.apk"))
+        assertFalse(SafeUrlValidator.isValidHttpsUrl("http://example.com/app.apk"))
+        assertFalse(SafeUrlValidator.isValidHttpsUrl("javascript:alert(1)"))
+        assertFalse(SafeUrlValidator.isValidHttpsUrl(""))
+        assertTrue(SafeUrlValidator.isValidHttpsUrl("", allowBlank = true))
     }
 }

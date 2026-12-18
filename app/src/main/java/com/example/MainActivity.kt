@@ -157,8 +157,9 @@ fun MainApp(
         val isSuperAdmin = AdminUser.isSuperAdmin(currentEmail)
         val repository = remember(context) { BloodAlertRepository(context) }
 
-        val adminsList by repository.observeAdmins().collectAsState(initial = emptyList())
-        val isAdmin = isSuperAdmin || adminsList.any { it.email.equals(currentEmail, ignoreCase = true) }
+        val isRegisteredAdmin by repository.observeIsAdmin(currentEmail)
+            .collectAsState(initial = false)
+        val isAdmin = isSuperAdmin || isRegisteredAdmin
 
         // 0 = হোম, 1 = আবেদন, 2 = স্বাস্থ্য, 3 = অ্যাডমিন, 4 = কমিউনিটি
         var selectedTab by remember { mutableIntStateOf(0) }

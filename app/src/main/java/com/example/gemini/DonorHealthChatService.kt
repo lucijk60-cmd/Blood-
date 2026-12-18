@@ -1,17 +1,11 @@
 package com.example.gemini
 
 import android.util.Log
-import com.example.BuildConfig
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.tasks.await
 
 data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -33,149 +27,92 @@ data class HealthAdviceResponse(
     val statusNote: String? = null
 )
 
+/**
+ * Donor health chat.
+ *
+ * Live AI answers are requested through the Cloud Function `donorHealthAdvice`
+ * (europe-west1). The Gemini API key is never shipped inside the APK; the
+ * function validates the signed-in user, applies App Check, rate limits and
+ * input validation, and falls back to the curated offline guide on failure.
+ */
 object DonorHealthChatService {
     private const val TAG = "DonorHealthChat"
-    private const val PRIMARY_MODEL = "gemini-2.5-flash"
-    private const val FALLBACK_MODEL = "gemini-2.0-flash"
+    private const val FUNCTIONS_REGION = "europe-west1"
+    private const val FUNCTION_NAME = "donorHealthAdvice"
+    private const val MAX_MESSAGE_CHARS = 1000
+    private const val MAX_HISTORY_ITEMS = 8
+    private const val MAX_HISTORY_CHARS = 2000
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .build()
-
-    fun hasConfiguredApiKey(): Boolean {
-        val buildKey = try {
-            BuildConfig.GEMINI_API_KEY
-        } catch (_: Exception) {
-            ""
-        }
-        return buildKey.isNotBlank() && buildKey != "MY_GEMINI_API_KEY"
+    private val functions: FirebaseFunctions by lazy {
+        FirebaseFunctions.getInstance(FUNCTIONS_REGION)
     }
 
-    private const val SYSTEM_INSTRUCTION_BENGALI = """
-তুমি "ব্লাড ডোনার অ্যালার্ট" অ্যাপের একজন সহানুভূতিশীল, দায়িত্বশীল ও পেশাদার স্বাস্থ্য ও পুষ্টি পরামর্শক।
-তোমার দায়িত্ব: রক্তদাতাদের রক্তদানের পূর্বে ও পরবর্তীতে সঠিক পুষ্টি, খাবার, বিশ্রাম, সুস্থতা ও রক্তের গ্রুপ সম্পর্কিত প্রমাণভিত্তিক তথ্য সহজ, সাবলীল ও স্পষ্ট বাংলায় বুঝিয়ে বলা।
-"""
+    /** Live AI is available whenever the user is signed in (server-side proxy). */
+    fun hasConfiguredApiKey(): Boolean {
+        return FirebaseAuth.getInstance().currentUser != null
+    }
 
     suspend fun sendMessage(
         history: List<ChatMessage>,
         newMessage: String
-    ): Result<HealthAdviceResponse> = withContext(Dispatchers.IO) {
-        val buildKey = try {
-            BuildConfig.GEMINI_API_KEY
-        } catch (_: Exception) {
-            ""
+    ): Result<HealthAdviceResponse> {
+        val question = newMessage.trim()
+        if (question.isEmpty()) {
+            return Result.failure(IllegalArgumentException("অনুগ্রহ করে একটি প্রশ্ন লিখুন।"))
+        }
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            return Result.success(
+                offline(
+                    question,
+                    "লাইভ এআই ব্যবহারের জন্য সাইন ইন করুন। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"
+                )
+            )
         }
 
-        if (buildKey.isNotBlank() && buildKey != "MY_GEMINI_API_KEY") {
-            val geminiResult = callGeminiApi(buildKey, history, newMessage)
-            if (geminiResult.isSuccess) {
-                return@withContext Result.success(
-                    HealthAdviceResponse(
-                        text = geminiResult.getOrThrow(),
-                        isLiveAi = true
-                    )
+        val payload = hashMapOf<String, Any>(
+            "message" to question.take(MAX_MESSAGE_CHARS),
+            "history" to history.takeLast(MAX_HISTORY_ITEMS).map { msg ->
+                hashMapOf(
+                    "role" to if (msg.sender == MessageSender.USER) "user" else "model",
+                    "text" to msg.text.take(MAX_HISTORY_CHARS)
                 )
             }
-            val errMsg = geminiResult.exceptionOrNull()?.localizedMessage ?: "সার্ভার সংযোগ ব্যর্থ"
-            Log.w(TAG, "Live Gemini request failed: $errMsg")
-            return@withContext Result.success(
-                HealthAdviceResponse(
-                    text = getOfflineDonationGuide(newMessage),
-                    isLiveAi = false,
-                    statusNote = "লাইভ এআই সার্ভিসে সাময়িক সংযোগ পাওয়া যায়নি ($errMsg)। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"
-                )
-            )
-        }
-
-        Result.success(
-            HealthAdviceResponse(
-                text = getOfflineDonationGuide(newMessage),
-                isLiveAi = false,
-                statusNote = "বর্তমানে অফলাইন রক্তদান স্বাস্থ্য নির্দেশিকা চালু রয়েছে।"
-            )
         )
-    }
 
-    private fun callGeminiApi(
-        apiKey: String,
-        history: List<ChatMessage>,
-        newMessage: String
-    ): Result<String> {
         return try {
-            val requestJson = JSONObject().apply {
-                put("systemInstruction", JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().apply {
-                        put("text", SYSTEM_INSTRUCTION_BENGALI)
-                    }))
-                })
-
-                val contentsArray = JSONArray()
-                val recentHistory = history.takeLast(8)
-                for (msg in recentHistory) {
-                    val role = if (msg.sender == MessageSender.USER) "user" else "model"
-                    contentsArray.put(JSONObject().apply {
-                        put("role", role)
-                        put("parts", JSONArray().put(JSONObject().apply {
-                            put("text", msg.text)
-                        }))
-                    })
-                }
-                contentsArray.put(JSONObject().apply {
-                    put("role", "user")
-                    put("parts", JSONArray().put(JSONObject().apply {
-                        put("text", newMessage)
-                    }))
-                })
-                put("contents", contentsArray)
-
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.7)
-                    put("topP", 0.95)
-                })
+            val result = functions.getHttpsCallable(FUNCTION_NAME).call(payload).await()
+            val text = (result.data as? Map<*, *>)?.get("text") as? String
+            if (!text.isNullOrBlank()) {
+                Result.success(HealthAdviceResponse(text = text.trim(), isLiveAi = true))
+            } else {
+                Result.success(offline(question, "লাইভ এআই উত্তর পাওয়া যায়নি। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"))
             }
-
-            val mediaType = "application/json; charset=utf-8".toMediaType()
-            val body = requestJson.toString().toRequestBody(mediaType)
-            val models = listOf(PRIMARY_MODEL, FALLBACK_MODEL)
-
-            var lastError = "কোনো উত্তর পাওয়া যায়নি"
-            for (model in models) {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-                val request = Request.Builder()
-                    .url(url)
-                    .header("x-goog-api-key", apiKey)
-                    .post(body)
-                    .build()
-
-                client.newCall(request).execute().use { response ->
-                    val respBody = response.body?.string() ?: ""
-                    if (response.isSuccessful) {
-                        val respJson = JSONObject(respBody)
-                        val candidates = respJson.optJSONArray("candidates")
-                        if (candidates != null && candidates.length() > 0) {
-                            val candidate = candidates.getJSONObject(0)
-                            val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
-                            if (parts != null && parts.length() > 0) {
-                                val replyText = parts.getJSONObject(0).optString("text", "")
-                                if (replyText.isNotBlank()) {
-                                    return Result.success(replyText.trim())
-                                }
-                            }
-                        }
-                    } else {
-                        lastError = "HTTP ${response.code}"
-                    }
-                }
-            }
-            Result.failure(RuntimeException(lastError))
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FirebaseFunctionsException) {
+            Log.w(TAG, "donorHealthAdvice failed: ${e.code}")
+            val note = when (e.code) {
+                FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED ->
+                    "একটু আগে অনেক প্রশ্ন করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন। নিচে অফলাইন নির্দেশিকা দেখানো হলো।"
+                FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                    "সেশন মেয়াদোত্তীর্ণ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন। নিচে অফলাইন নির্দেশিকা দেখানো হলো।"
+                FirebaseFunctionsException.Code.FAILED_PRECONDITION ->
+                    "লাইভ এআই সেবা এখনো কনফিগার করা হয়নি। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"
+                else ->
+                    "লাইভ এআই সার্ভিসে সাময়িক সংযোগ পাওয়া যায়নি। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"
+            }
+            Result.success(offline(question, note))
         } catch (e: Exception) {
-            Result.failure(e)
+            Log.w(TAG, "donorHealthAdvice request failed: ${e.javaClass.simpleName}")
+            Result.success(offline(question, "ইন্টারনেট সংযোগ পুনরায় পরীক্ষা করে আবার চেষ্টা করুন। নিচে অফলাইন রক্তদান নির্দেশিকা দেখানো হলো।"))
         }
     }
+
+    private fun offline(query: String, note: String) = HealthAdviceResponse(
+        text = getOfflineDonationGuide(query),
+        isLiveAi = false,
+        statusNote = note
+    )
 
     /**
      * Clearly-labeled curated offline Bengali Blood Donation Health & Nutrition Guide.

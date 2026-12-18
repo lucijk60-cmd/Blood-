@@ -1,0 +1,13 @@
+{
+  "name": "blood-donor-alert",
+  "private": true,
+  "description": "Firestore security-rule tests for Blood Donor Alert",
+  "scripts": {
+    "test:rules": "./node_modules/.bin/firebase emulators:exec --only firestore --project demo-no-project \"node --test firestore.test.js\"",
+    "test:functions": "cd functions && npm ci && node --test index.test.js"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase-tools": "^16.0.0"
+  }
+}

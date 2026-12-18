@@ -3,7 +3,9 @@
  * Blood Donor Alert - 30km Radius Filtering
  */
 
-const functions = require("firebase-functions");
+// Firebase Functions SDK v2 package, using its maintained v1 compatibility namespace
+// so existing 1st-gen triggers and billing stay unchanged.
+const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const { getFirestore } = require("firebase-admin/firestore");
 
@@ -434,12 +436,13 @@ exports.onEmergencyBloodRequestCreated =
     });
 
 /**
- * V1 HTTP health check.
+ * V1 HTTP health check. No sensitive data is returned and responses must not be cached.
  */
 exports.healthCheck = functions
   .region("europe-west1")
   .https
   .onRequest((req, res) => {
+    res.set("Cache-Control", "no-store");
     res.status(200).json({
       status: "online",
       service: "blood-donor-alert-fcm-server",
@@ -447,3 +450,159 @@ exports.healthCheck = functions
       timestamp: new Date().toISOString()
     });
   });
+
+/* ---------------------------------------------------------------------------
+ * Donor health advice proxy (Gemini)
+ *
+ * The Gemini API key used to be compiled into the Android APK, where anyone
+ * holding the APK could extract it and spend the project's quota. Requests now
+ * go through this callable function instead:
+ *   - caller must be signed in with Firebase Auth
+ *   - caller must pass Firebase App Check (once enforcement is enabled)
+ *   - input is strictly validated and size-limited
+ *   - per-user rate limiting prevents quota abuse
+ *   - the key lives only in the functions secret GEMINI_API_KEY
+ * ------------------------------------------------------------------------- */
+
+const GEMINI_PRIMARY_MODEL = "gemini-2.5-flash";
+const GEMINI_FALLBACK_MODEL = "gemini-2.0-flash";
+const CHAT_MAX_MESSAGE_CHARS = 1000;
+const CHAT_MAX_HISTORY_ITEMS = 8;
+const CHAT_MAX_HISTORY_CHARS = 2000;
+const CHAT_RATE_WINDOW_MS = 60 * 1000;
+const CHAT_RATE_MAX_REQUESTS = 12;
+
+const CHAT_SYSTEM_INSTRUCTION = [
+  'তুমি "ব্লাড ডোনার অ্যালার্ট" অ্যাপের একজন সহানুভূতিশীল, দায়িত্বশীল ও পেশাদার স্বাস্থ্য ও পুষ্টি পরামর্শক।',
+  "তোমার দায়িত্ব: রক্তদাতাদের রক্তদানের পূর্বে ও পরবর্তীতে সঠিক পুষ্টি, খাবার, বিশ্রাম, সুস্থতা ও রক্তের গ্রুপ সম্পর্কিত প্রমাণভিত্তিক তথ্য সহজ, সাবলীল ও স্পষ্ট বাংলায় বুঝিয়ে বলা।",
+  "চিকিৎসকের বিকল্প নও; জরুরি লক্ষণ থাকলে সরাসরি চিকিৎসকের শরণাপন্ন হতে বলবে।"
+].join("\n");
+
+function validateChatPayload(data) {
+  if (!data || typeof data !== "object") {
+    return { error: "অনুগ্রহ করে একটি প্রশ্ন লিখুন।" };
+  }
+
+  const message = typeof data.message === "string" ? data.message.trim() : "";
+  if (message.length === 0 || message.length > CHAT_MAX_MESSAGE_CHARS) {
+    return { error: "প্রশ্নটি খালি হতে পারবে না এবং ১০০০ অক্ষরের বেশি হতে পারবে না।" };
+  }
+
+  const rawHistory = Array.isArray(data.history) ? data.history : [];
+  const history = [];
+  for (const item of rawHistory.slice(-CHAT_MAX_HISTORY_ITEMS)) {
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "model" || item.role === "ai" ? "model" : "user";
+    const text = typeof item.text === "string" ? item.text.slice(0, CHAT_MAX_HISTORY_CHARS) : "";
+    if (text.trim().length === 0) continue;
+    history.push({ role, text });
+  }
+
+  return { message, history };
+}
+
+/** Fixed-window per-user rate limit stored in Firestore (rules deny all client access). */
+async function enforceChatRateLimit(uid) {
+  const ref = db.collection("rate_limits").doc(uid);
+  const now = Date.now();
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : {};
+    const windowStart = typeof data.windowStart === "number" ? data.windowStart : 0;
+    const count = typeof data.count === "number" ? data.count : 0;
+    if (now - windowStart < CHAT_RATE_WINDOW_MS && count >= CHAT_RATE_MAX_REQUESTS) {
+      return false;
+    }
+    const nextCount = now - windowStart < CHAT_RATE_WINDOW_MS ? count + 1 : 1;
+    tx.set(ref, {
+      windowStart: now - windowStart < CHAT_RATE_WINDOW_MS ? windowStart : now,
+      count: nextCount,
+      updatedAt: new Date(now)
+    });
+    return true;
+  });
+}
+
+async function callGemini(model, apiKey, history, message) {
+  const contents = history.map((h) => ({ role: h.role, parts: [{ text: h.text }] }));
+  contents.push({ role: "user", parts: [{ text: message }] });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: CHAT_SYSTEM_INSTRUCTION }] },
+          contents,
+          generationConfig: { temperature: 0.7, topP: 0.95 }
+        }),
+        signal: controller.signal
+      }
+    );
+    if (!response.ok) {
+      return { ok: false, status: response.status };
+    }
+    const json = await response.json();
+    const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+    if (!text) return { ok: false, status: 204 };
+    return { ok: true, text };
+  } catch (err) {
+    return { ok: false, status: 0, error: err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+exports.donorHealthAdvice = functions
+  .region("europe-west1")
+  .runWith({
+    enforceAppCheck: true,
+    secrets: ["GEMINI_API_KEY"],
+    memory: "256MB",
+    timeoutSeconds: 30
+  })
+  .https
+  .onCall(async (data, context) => {
+    if (!context.auth || !context.auth.uid) {
+      throw new functions.https.HttpsError("unauthenticated", "স্বাস্থ্য সহায়তা পেতে সাইন ইন করুন।");
+    }
+
+    const parsed = validateChatPayload(data);
+    if (parsed.error) {
+      throw new functions.https.HttpsError("invalid-argument", parsed.error);
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("GEMINI_API_KEY secret is not configured.");
+      throw new functions.https.HttpsError("failed-precondition", "লাইভ এআই সেবা এখনো কনফিগার করা হয়নি।");
+    }
+
+    const allowed = await enforceChatRateLimit(context.auth.uid);
+    if (!allowed) {
+      throw new functions.https.HttpsError("resource-exhausted", "অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।");
+    }
+
+    for (const model of [GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL]) {
+      const result = await callGemini(model, apiKey, parsed.history, parsed.message);
+      if (result.ok) {
+        return { text: result.text, model };
+      }
+      console.warn(`Gemini model ${model} failed with status ${result.status}`);
+    }
+
+    throw new functions.https.HttpsError("unavailable", "লাইভ এআই সার্ভিসে সাময়িক সংযোগ পাওয়া যায়নি।");
+  });
+
+// Exported for unit tests only (functions/index.test.js).
+exports.__test = {
+  validateChatPayload,
+  isBloodCompatible,
+  normalizeBloodGroup,
+  calculateDistanceKm,
+  isValidCoordinate
+};
