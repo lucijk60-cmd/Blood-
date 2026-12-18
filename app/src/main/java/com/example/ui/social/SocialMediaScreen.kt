@@ -87,6 +87,7 @@ import com.example.ui.components.SemanticStatusBadge
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.GeoUtils
 import com.example.util.SafeUrlValidator
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,8 +106,10 @@ fun SocialMediaScreen(
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = সকল পোস্ট, 1 = আমার পোস্ট
     var showComposer by remember { mutableStateOf(false) }
     var postPendingDelete by remember { mutableStateOf<SocialPost?>(null) }
+    var feedRetryToken by remember { mutableIntStateOf(0) }
 
-    val feedState by repository.observeSocialPostsState()
+    val feedFlow = remember(repository, feedRetryToken) { repository.observeSocialPostsState() }
+    val feedState by feedFlow
         .collectAsState(initial = SocialFeedState.Loading)
 
     Scaffold(
@@ -291,11 +294,23 @@ fun SocialMediaScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = (feedState as SocialFeedState.Error).message,
+                                    text = socialFeedErrorMessage(
+                                        rawMessage = (feedState as SocialFeedState.Error).message,
+                                        errorCode = (feedState as SocialFeedState.Error).errorCode
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedButton(
+                                    onClick = { feedRetryToken++ },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("social_retry_feed_button")
+                                ) {
+                                    Text("আবার চেষ্টা করুন")
+                                }
                             }
                         }
                     }
@@ -388,6 +403,24 @@ fun SocialMediaScreen(
                 }
             }
         )
+    }
+}
+
+internal fun socialFeedErrorMessage(rawMessage: String, errorCode: String? = null): String {
+    val codeName = errorCode?.let { name ->
+        FirebaseFirestoreException.Code.entries.firstOrNull { code -> code.name == name }
+    } ?: FirebaseFirestoreException.Code.entries.firstOrNull { code ->
+        rawMessage.contains(code.name, ignoreCase = true)
+    }
+    return when (codeName) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "ডাটাবেস অনুমতি দেয়নি। Firebase Console-এ এই অ্যাপের Firestore rules deploy হয়েছে কিনা এবং আপনি সাইন ইন আছেন কিনা যাচাই করুন।"
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+            "আপনার সাইন-ইন সেশন শেষ হয়েছে। আবার সাইন ইন করে চেষ্টা করুন।"
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "সার্ভারে সংযোগ করা যাচ্ছে না। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।"
+        else -> "কমিউনিটি ফিড লোড করা যায়নি। ইন্টারনেট ও Firebase কনফিগারেশন পরীক্ষা করে আবার চেষ্টা করুন।"
     }
 }
 
