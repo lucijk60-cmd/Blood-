@@ -35,12 +35,35 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+      - name: Install pinned Gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          VERSION=8.28.0
+          SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks
+          rm gitleaks.tgz
+          ./gitleaks version
+
+      - name: Scan full history for secrets
+        run: |
+          set +e
+          ./gitleaks git --config .gitleaks.toml --redact --verbose \
+            --report-format sarif --report-path gitleaks.sarif --log-opts="--all"
+          rc=$?
+          set -e
+          # Exit code 1 means leaks were found; anything else is an execution error.
+          if [ "$rc" -eq 1 ]; then echo "::error::Gitleaks found potential secrets. See job log and artifact."; fi
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+
+      - name: Upload Gitleaks SARIF report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          config-path: .gitleaks.toml
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: gitleaks-sarif
+          path: gitleaks.sarif
+          retention-days: 14
 
   codeql:
     name: CodeQL static analysis (Kotlin/Java)
