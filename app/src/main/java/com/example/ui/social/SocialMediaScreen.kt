@@ -413,6 +413,11 @@ internal fun socialFeedErrorMessage(rawMessage: String, errorCode: String? = nul
         rawMessage.contains(code.name, ignoreCase = true)
     }
     return when (codeName) {
+        null -> when (errorCode) {
+            "TIMEOUT" -> "কমিউনিটি ফিডের উত্তর পেতে দেরি হচ্ছে। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।"
+            "DATA_FORMAT" -> "কিছু পুরনো পোস্ট পড়া যাচ্ছে না। আবার চেষ্টা করুন বা সহায়তার জন্য জানান।"
+            else -> "কমিউনিটি ফিড লোড করা যায়নি। ইন্টারনেট ও Firebase কনফিগারেশন পরীক্ষা করে আবার চেষ্টা করুন।"
+        }
         FirebaseFirestoreException.Code.PERMISSION_DENIED ->
             "ডাটাবেস অনুমতি দেয়নি। Firebase Console-এ এই অ্যাপের Firestore rules deploy হয়েছে কিনা এবং আপনি সাইন ইন আছেন কিনা যাচাই করুন।"
         FirebaseFirestoreException.Code.UNAUTHENTICATED ->

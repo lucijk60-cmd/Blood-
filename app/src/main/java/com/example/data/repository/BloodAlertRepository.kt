@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.util.Log
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -23,11 +24,14 @@ import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 
 sealed interface RequestsFeedState {
@@ -512,10 +516,24 @@ class BloodAlertRepository(
 
     fun observeSocialPostsState(): Flow<SocialFeedState> = callbackFlow {
         trySend(SocialFeedState.Loading)
+        val firstSnapshotReceived = AtomicBoolean(false)
+        val timeoutJob = launch {
+            delay(SOCIAL_FEED_FIRST_SNAPSHOT_TIMEOUT_MS)
+            if (firstSnapshotReceived.compareAndSet(false, true)) {
+                trySend(
+                    SocialFeedState.Error(
+                        "কমিউনিটি ফিড ১৫ সেকেন্ডের মধ্যে উত্তর দেয়নি। ইন্টারনেট ও Firebase সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+                        "TIMEOUT"
+                    )
+                )
+            }
+        }
         val query = db.collection("social_posts")
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(80)
         val registration = query.addSnapshotListener { snapshot, error ->
+            firstSnapshotReceived.set(true)
+            timeoutJob.cancel()
             if (error != null) {
                 handleFirestoreError(error, OperationType.LIST, "social_posts")
                 trySend(
@@ -526,18 +544,37 @@ class BloodAlertRepository(
                 )
                 return@addSnapshotListener
             }
-            val posts = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(SocialPost::class.java)?.copy(
-                    postId = doc.id,
-                    createdAt = doc.getTimestamp(
-                        "createdAt",
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            val documents = snapshot?.documents.orEmpty()
+            val posts = documents.mapNotNull { doc ->
+                try {
+                    doc.toObject(SocialPost::class.java)?.copy(
+                        postId = doc.id,
+                        createdAt = doc.getTimestamp(
+                            "createdAt",
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    )
+                } catch (e: Exception) {
+                    // A single malformed legacy document must not strand the entire feed in Loading.
+                    Log.w(TAG_SOCIAL_FEED, "Skipping unreadable social post document")
+                    null
+                }
+            }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            if (documents.isNotEmpty() && posts.isEmpty()) {
+                trySend(
+                    SocialFeedState.Error(
+                        "কমিউনিটি ফিডের পুরনো কিছু পোস্ট পড়া যাচ্ছে না। আবার চেষ্টা করুন বা সহায়তার জন্য জানান।",
+                        "DATA_FORMAT"
                     )
                 )
-            }?.sortedByDescending { it.createdAt?.seconds ?: 0L }.orEmpty()
+                return@addSnapshotListener
+            }
             trySend(SocialFeedState.Ready(posts))
         }
-        awaitClose { registration.remove() }
+        awaitClose {
+            timeoutJob.cancel()
+            registration.remove()
+        }
     }.catch { error ->
         if (error is Exception) {
             handleFirestoreError(error, OperationType.LIST, "social_posts")
@@ -661,6 +698,8 @@ class BloodAlertRepository(
     }
 
     companion object {
+        private const val TAG_SOCIAL_FEED = "SocialFeed"
+        private const val SOCIAL_FEED_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000L
         private val VALID_BLOOD_GROUPS = setOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-")
         private val VALID_REQUEST_STATUSES = setOf("ACTIVE", "FULFILLED", "CANCELLED")
         private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")

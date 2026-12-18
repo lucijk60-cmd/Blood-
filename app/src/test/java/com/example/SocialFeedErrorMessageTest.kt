@@ -19,6 +19,19 @@ class SocialFeedErrorMessageTest {
     }
 
     @Test
+    fun timeoutDoesNotLeaveUserWaitingIndefinitely() {
+        val message = socialFeedErrorMessage("timed out", "TIMEOUT")
+        assertTrue(message.contains("দেরি"))
+        assertTrue(message.contains("আবার চেষ্টা"))
+    }
+
+    @Test
+    fun malformedLegacyDataHasSeparateGuidance() {
+        val message = socialFeedErrorMessage("bad document", "DATA_FORMAT")
+        assertTrue(message.contains("পুরনো পোস্ট"))
+    }
+
+    @Test
     fun unknownErrorsDoNotExposeBackendDetails() {
         val message = socialFeedErrorMessage("sensitive or technical backend detail", "UNKNOWN")
         assertTrue(message.contains("Firebase"))
