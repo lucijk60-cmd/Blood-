@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Emergency
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
@@ -164,6 +166,7 @@ fun MainApp(
         // 0 = হোম, 1 = আবেদন, 2 = স্বাস্থ্য, 3 = অ্যাডমিন, 4 = কমিউনিটি
         var selectedTab by remember { mutableIntStateOf(0) }
         var showProfileDialog by remember { mutableStateOf(false) }
+        var socialCreatePostRequested by remember { mutableStateOf(false) }
 
         var activeEmergencyAlert by remember { mutableStateOf<BloodRequest?>(null) }
         var alertDistanceKm by remember { mutableStateOf<Double?>(null) }
@@ -395,25 +398,44 @@ fun MainApp(
                             containerColor = MaterialTheme.colorScheme.surface,
                             tonalElevation = 4.dp
                         ) {
-                            destinations.forEach { dest ->
-                                val isSelected = selectedTab == dest.index
+                            if (selectedTab == 4) {
                                 NavigationBarItem(
-                                    selected = isSelected,
-                                    onClick = { selectedTab = dest.index },
+                                    selected = selectedTab == 0,
+                                    onClick = { selectedTab = 0 },
                                     icon = {
                                         Icon(
-                                            imageVector = dest.icon,
-                                            contentDescription = dest.contentDescription,
+                                            imageVector = Icons.Rounded.Home,
+                                            contentDescription = "মূল পাতা",
                                             modifier = Modifier.size(22.dp)
                                         )
                                     },
                                     label = {
                                         Text(
-                                            text = dest.label,
+                                            text = "হোম",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("nav_item_home")
+                                )
+                                NavigationBarItem(
+                                    selected = true,
+                                    onClick = { selectedTab = 4 },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Public,
+                                            contentDescription = "কমিউনিটি ফিড",
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "ফিড",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
@@ -421,8 +443,82 @@ fun MainApp(
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
                                         indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                     ),
-                                    modifier = Modifier.testTag(dest.testTag)
+                                    modifier = Modifier.testTag("nav_item_social_media")
                                 )
+                                NavigationBarItem(
+                                    selected = false,
+                                    onClick = {
+                                        selectedTab = 4
+                                        socialCreatePostRequested = true
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "নতুন পোস্ট তৈরি করুন",
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "তৈরি",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("nav_item_social_create")
+                                )
+                                NavigationBarItem(
+                                    selected = showProfileDialog,
+                                    onClick = { showProfileDialog = true },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AccountCircle,
+                                            contentDescription = "প্রোফাইল",
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "প্রোফাইল",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (showProfileDialog) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("nav_item_social_profile")
+                                )
+                            } else {
+                                destinations.forEach { dest ->
+                                    val isSelected = selectedTab == dest.index
+                                    NavigationBarItem(
+                                        selected = isSelected,
+                                        onClick = { selectedTab = dest.index },
+                                        icon = {
+                                            Icon(
+                                                imageVector = dest.icon,
+                                                contentDescription = dest.contentDescription,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = dest.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        ),
+                                        modifier = Modifier.testTag(dest.testTag)
+                                    )
+                                }
                             }
                         }
                     }
@@ -542,7 +638,9 @@ fun MainApp(
                                     currentEmail = currentEmail,
                                     userProfile = profile,
                                     repository = repository,
-                                    onReturnToBloodHome = { selectedTab = 0 }
+                                    onReturnToBloodHome = { selectedTab = 0 },
+                                    createPostRequested = socialCreatePostRequested,
+                                    onCreatePostRequestConsumed = { socialCreatePostRequested = false }
                                 )
                             }
                         }

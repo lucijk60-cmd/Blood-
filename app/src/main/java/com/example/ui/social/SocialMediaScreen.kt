@@ -1,5 +1,7 @@
 package com.example.ui.social
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -37,8 +42,10 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +53,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -62,6 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,7 +112,9 @@ fun SocialMediaScreen(
     currentEmail: String?,
     userProfile: UserProfile?,
     repository: BloodAlertRepository,
-    onReturnToBloodHome: () -> Unit
+    onReturnToBloodHome: () -> Unit,
+    createPostRequested: Boolean = false,
+    onCreatePostRequestConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -114,29 +126,54 @@ fun SocialMediaScreen(
     var postPendingComment by remember { mutableStateOf<SocialPost?>(null) }
     var feedRetryToken by remember { mutableIntStateOf(0) }
 
+    LaunchedEffect(createPostRequested) {
+        if (createPostRequested) {
+            showComposer = true
+            onCreatePostRequestConsumed()
+        }
+    }
+
     val feedFlow = remember(repository, feedRetryToken) { repository.observeSocialPostsState() }
     val feedState by feedFlow
         .collectAsState(initial = SocialFeedState.Loading)
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
         topBar = {
             Column {
                 TopAppBar(
                     title = {
-                        Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
                             Text(
-                                text = "রক্তদাতা কমিউনিটি",
+                                text = "রক্তসাথী",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "সচেতনতা ও রক্তদানের অভিজ্ঞতা শেয়ার করুন",
+                                text = "কমিউনিটি",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            }
                         }
                     },
                     navigationIcon = {
@@ -154,29 +191,18 @@ fun SocialMediaScreen(
                         }
                     },
                     actions = {
-                        Button(
+                        IconButton(
                             onClick = { showComposer = true },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
                             modifier = Modifier
-                                .padding(end = 12.dp)
-                                .heightIn(min = 48.dp)
+                                .padding(end = 8.dp)
+                                .size(48.dp)
                                 .testTag("social_new_post_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "নতুন পোস্ট",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                contentDescription = "নতুন পোস্ট তৈরি করুন",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     },
@@ -192,39 +218,27 @@ fun SocialMediaScreen(
         val visiblePosts = remember(allPosts, selectedFilter, currentUserId) {
             if (selectedFilter == 1) allPosts.filter { it.userId == currentUserId } else allPosts
         }
-        val myPostCount = remember(allPosts, currentUserId) {
-            allPosts.count { it.userId == currentUserId }
-        }
 
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Donor Community Identity Header Card
-            item {
-                CommunityProfileCard(
-                    userProfile = userProfile,
-                    email = currentEmail,
-                    myPostCount = myPostCount,
-                    onCreatePost = { showComposer = true }
-                )
-            }
-
-            // Filter Strip (All Posts vs My Posts)
+            // Compact feed filter keeps the timeline as the visual focus.
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
                         selected = selectedFilter == 0,
                         onClick = { selectedFilter = 0 },
                         label = {
                             Text(
-                                text = "সকল পোস্ট (${GeoUtils.toBengaliNumber(allPosts.size)})",
+                                text = "সবার পোস্ট",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         },
@@ -239,7 +253,7 @@ fun SocialMediaScreen(
                         onClick = { selectedFilter = 1 },
                         label = {
                             Text(
-                                text = "আমার পোস্ট (${GeoUtils.toBengaliNumber(myPostCount)})",
+                                text = "আমার পোস্ট",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         },
@@ -448,6 +462,18 @@ internal fun socialFeedErrorMessage(rawMessage: String, errorCode: String? = nul
     }
 }
 
+internal fun socialPostTimeLabel(createdAtMillis: Long?, nowMillis: Long = System.currentTimeMillis()): String {
+    if (createdAtMillis == null) return "সময় উল্লেখ নেই"
+    val elapsed = (nowMillis - createdAtMillis).coerceAtLeast(0L)
+    return when {
+        elapsed < 60_000L -> "এইমাত্র"
+        elapsed < 3_600_000L -> "${GeoUtils.toBengaliNumber((elapsed / 60_000L).toInt())} মিনিট আগে"
+        elapsed < 86_400_000L -> "${GeoUtils.toBengaliNumber((elapsed / 3_600_000L).toInt())} ঘণ্টা আগে"
+        elapsed < 172_800_000L -> "গতকাল"
+        else -> "${GeoUtils.toBengaliNumber((elapsed / 86_400_000L).toInt())} দিন আগে"
+    }
+}
+
 @Composable
 private fun CommunityProfileCard(
     userProfile: UserProfile?,
@@ -536,133 +562,166 @@ private fun SocialPostCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val semantic = LocalAppSemanticColors.current
-    val likedFlow = remember(repository, post.postId, currentUserId) {
-        repository.observeSocialPostLiked(post.postId.ifBlank { post.id }, currentUserId)
+    val postId = post.postId.ifBlank { post.id }
+    val likedFlow = remember(repository, postId, currentUserId) {
+        repository.observeSocialPostLiked(postId, currentUserId)
     }
     val isLiked by likedFlow.collectAsState(initial = false)
+    val likeCountFlow = remember(repository, postId) {
+        repository.observeSocialPostLikeCount(postId)
+    }
+    val likeCount by likeCountFlow.collectAsState(initial = null)
+    val bookmarkPreferences = remember(context) {
+        context.getSharedPreferences("community_post_bookmarks", Context.MODE_PRIVATE)
+    }
+    val bookmarkKey = "saved_posts_$currentUserId"
+    var isBookmarked by remember(postId, currentUserId) {
+        mutableStateOf(
+            bookmarkPreferences.getStringSet(bookmarkKey, emptySet())
+                ?.contains(postId) == true
+        )
+    }
+    var postMenuExpanded by remember(postId) { mutableStateOf(false) }
+    val imageUrl = post.imageUrl?.trim()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, semantic.cardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .padding(start = 14.dp, top = 12.dp, bottom = 12.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Text(
+                        text = post.authorName.trim().take(1).ifBlank { "র" }.uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = post.authorName.trim().take(1).ifBlank { "র" }.uppercase(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.Bold
+                            text = post.authorName.ifBlank { "রক্তদাতা" },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (isMine) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            SemanticStatusBadge(
+                                text = "আপনি",
+                                icon = Icons.Rounded.Public,
+                                containerColor = semantic.infoContainer,
+                                contentColor = semantic.onInfoContainer,
+                                borderColor = semantic.infoBorder
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Text(
+                        text = socialPostTimeLabel(post.createdAt?.toDate()?.time),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    if (!post.location.isNullOrBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = post.authorName.ifBlank { "রক্তদাতা" },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = post.location,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (isMine) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                SemanticStatusBadge(
-                                    text = "আপনি",
-                                    icon = Icons.Rounded.Public,
-                                    containerColor = semantic.infoContainer,
-                                    contentColor = semantic.onInfoContainer,
-                                    borderColor = semantic.infoBorder
-                                )
-                            }
-                        }
-                        if (!post.location.isNullOrBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = post.location,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
                     }
                 }
-
                 if (isMine) {
-                    IconButton(
-                        onClick = onDeleteClick,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "পোস্ট মুছুন",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    Box {
+                        IconButton(
+                            onClick = { postMenuExpanded = true },
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "পোস্টের বিকল্প",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = postMenuExpanded,
+                            onDismissRequest = { postMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("পোস্ট মুছুন") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    postMenuExpanded = false
+                                    onDeleteClick()
+                                }
+                            )
+                        }
                     }
                 }
             }
 
-            if (post.caption.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = post.caption,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            val imageUrl = post.imageUrl?.trim()
             if (!imageUrl.isNullOrBlank() && SafeUrlValidator.isValidHttpUrl(imageUrl, allowBlank = false)) {
-                Spacer(modifier = Modifier.height(10.dp))
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = "রক্তদাতা কমিউনিটি ছবি",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 180.dp, max = 300.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .heightIn(max = 480.dp)
+                        .aspectRatio(1f),
                     contentScale = ContentScale.Crop
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
+                IconButton(
                     onClick = {
                         scope.launch {
                             repository.setSocialPostLiked(
-                                postId = post.postId.ifBlank { post.id },
+                                postId = postId,
                                 liked = !isLiked
                             ).onFailure { error ->
                                 Toast.makeText(
@@ -674,28 +733,131 @@ private fun SocialPostCard(
                         }
                     },
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("social_like_${post.postId.ifBlank { post.id }}")
+                        .size(48.dp)
+                        .testTag("social_like_$postId")
                 ) {
                     Icon(
                         imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = null,
+                        contentDescription = if (isLiked) "পছন্দ সরিয়ে দিন" else "পছন্দ",
                         tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isLiked) "পছন্দ হয়েছে" else "পছন্দ")
+                }
+                IconButton(
+                    onClick = onCommentsClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("social_comments_$postId")
+                ) {
+                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "মন্তব্য দেখুন")
+                }
+                IconButton(
+                    onClick = {
+                        val shareText = buildString {
+                            post.caption.trim().takeIf { it.isNotBlank() }?.let(::append)
+                            imageUrl?.takeIf { SafeUrlValidator.isValidHttpUrl(it, allowBlank = false) }
+                                ?.let { url ->
+                                    if (isNotEmpty()) append("\n\n")
+                                    append(url)
+                                }
+                        }
+                        runCatching {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "পোস্ট শেয়ার করুন"))
+                        }.onFailure {
+                            Toast.makeText(context, "শেয়ার মেনু খোলা যায়নি।", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "পোস্ট শেয়ার করুন",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        val savedPostIds = bookmarkPreferences
+                            .getStringSet(bookmarkKey, emptySet())
+                            ?.toMutableSet()
+                            ?: mutableSetOf()
+                        isBookmarked = if (isBookmarked) {
+                            savedPostIds.remove(postId)
+                            false
+                        } else {
+                            savedPostIds.add(postId)
+                            true
+                        }
+                        bookmarkPreferences.edit()
+                            .putStringSet(bookmarkKey, savedPostIds.toSet())
+                            .apply()
+                        Toast.makeText(
+                            context,
+                            if (isBookmarked) "এই ডিভাইসে পোস্টটি সংরক্ষণ করা হয়েছে।" else "সংরক্ষণ থেকে সরানো হয়েছে।",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("social_bookmark_$postId")
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (isBookmarked) "সংরক্ষিত পোস্ট সরান" else "পোস্ট সংরক্ষণ করুন",
+                        tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                likeCount?.let { count ->
+                    Text(
+                        text = if (count == 1L) "১ জন পছন্দ করেছেন" else "${GeoUtils.toBengaliNumber(count)} জন পছন্দ করেছেন",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (post.caption.isNotBlank()) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = post.authorName.ifBlank { "রক্তদাতা" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
+                        Text(
+                            text = post.caption,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 TextButton(
                     onClick = onCommentsClick,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("social_comments_${post.postId.ifBlank { post.id }}")
+                        .heightIn(min = 40.dp)
+                        .testTag("social_view_comments_$postId")
                 ) {
-                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("মন্তব্য")
+                    Text(
+                        text = "মন্তব্য দেখুন",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
         }

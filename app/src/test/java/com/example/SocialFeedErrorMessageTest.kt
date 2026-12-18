@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.ui.social.socialFeedErrorMessage
+import com.example.ui.social.socialPostTimeLabel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +38,14 @@ class SocialFeedErrorMessageTest {
         val message = socialFeedErrorMessage("sensitive or technical backend detail", "UNKNOWN")
         assertTrue(message.contains("Firebase"))
         assertTrue(!message.contains("sensitive or technical backend detail"))
+    }
+
+    @Test
+    fun postTimeUsesBengaliRelativeLabelsAndDoesNotInventMissingTimes() {
+        val now = 1_000_000L
+        assertEquals("সময় উল্লেখ নেই", socialPostTimeLabel(null, now))
+        assertEquals("এইমাত্র", socialPostTimeLabel(now + 60_000L, now))
+        assertEquals("২ মিনিট আগে", socialPostTimeLabel(now - 120_000L, now))
+        assertEquals("১ ঘণ্টা আগে", socialPostTimeLabel(now - 3_600_000L, now))
     }
 }

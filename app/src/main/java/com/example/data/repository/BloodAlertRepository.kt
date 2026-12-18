@@ -688,6 +688,24 @@ class BloodAlertRepository(
         awaitClose { registration.remove() }
     }.catch { emit(false) }
 
+    fun observeSocialPostLikeCount(postId: String): Flow<Long?> = callbackFlow {
+        if (postId.isBlank() || postId.length > 128) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val ref = db.collection("social_posts").document(postId).collection("likes")
+        val registration = ref.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.LIST, ref.path)
+                trySend(null)
+            } else {
+                trySend(snapshot?.size()?.toLong() ?: 0L)
+            }
+        }
+        awaitClose { registration.remove() }
+    }.catch { emit(null) }
+
     suspend fun setSocialPostLiked(postId: String, liked: Boolean): Result<Unit> {
         val uid = requireUserId()
         if (postId.isBlank() || postId.length > 128) {
