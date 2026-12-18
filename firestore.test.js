@@ -430,3 +430,80 @@ test("App update config rejects plain-HTTP APK download links", async () => {
     })
   );
 });
+
+test("Social post likes are signed-in, per-user, and cannot be spoofed", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("social_posts").doc("post_likes").set({
+      postId: "post_likes",
+      userId: ALICE_UID,
+      authorName: "Alice",
+      caption: "রক্তদানের গল্প",
+      likeCount: 0,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceLike = aliceDb.collection("social_posts").doc("post_likes")
+    .collection("likes").doc(ALICE_UID);
+  await assertSucceeds(aliceLike.set({
+    userId: ALICE_UID,
+    createdAt: require("firebase/firestore").serverTimestamp(),
+  }));
+  await assertSucceeds(aliceLike.delete());
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(
+    bobDb.collection("social_posts").doc("post_likes")
+      .collection("likes").doc(ALICE_UID).set({
+        userId: ALICE_UID,
+        createdAt: require("firebase/firestore").serverTimestamp(),
+      })
+  );
+  await assertFails(
+    testEnv.unauthenticatedContext().firestore()
+      .collection("social_posts").doc("post_likes").collection("likes").get()
+  );
+});
+
+test("Authenticated users can add and read bounded social comments without email fields", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("social_posts").doc("post_comments").set({
+      postId: "post_comments",
+      userId: ALICE_UID,
+      authorName: "Alice",
+      caption: "রক্তদানের গল্প",
+      likeCount: 0,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const comments = aliceDb.collection("social_posts").doc("post_comments").collection("comments");
+  await assertSucceeds(comments.doc("comment_1").set({
+    commentId: "comment_1",
+    userId: ALICE_UID,
+    authorName: "Alice",
+    text: "সুন্দর উদ্যোগ।",
+    createdAt: require("firebase/firestore").serverTimestamp(),
+  }));
+  await assertFails(comments.doc("comment_email").set({
+    commentId: "comment_email",
+    userId: ALICE_UID,
+    authorName: "Alice",
+    authorEmail: "alice@example.com",
+    text: "ব্যক্তিগত তথ্য",
+    createdAt: require("firebase/firestore").serverTimestamp(),
+  }));
+  await assertFails(comments.doc("comment_too_long").set({
+    commentId: "comment_too_long",
+    userId: ALICE_UID,
+    authorName: "Alice",
+    text: "x".repeat(1001),
+    createdAt: require("firebase/firestore").serverTimestamp(),
+  }));
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertSucceeds(bobDb.collection("social_posts").doc("post_comments")
+    .collection("comments").orderBy("createdAt", "asc").get());
+  await assertFails(testEnv.unauthenticatedContext().firestore()
+    .collection("social_posts").doc("post_comments").collection("comments").get());
+});

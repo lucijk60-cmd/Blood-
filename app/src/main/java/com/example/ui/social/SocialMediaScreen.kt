@@ -33,9 +33,13 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +85,7 @@ import coil.compose.AsyncImage
 import com.example.data.model.SocialPost
 import com.example.data.model.UserProfile
 import com.example.data.repository.BloodAlertRepository
+import com.example.data.repository.SocialCommentsState
 import com.example.data.repository.SocialFeedState
 import com.example.ui.components.BloodGroupMedallion
 import com.example.ui.components.SemanticStatusBadge
@@ -106,6 +111,7 @@ fun SocialMediaScreen(
     var selectedFilter by remember { mutableIntStateOf(0) } // 0 = সকল পোস্ট, 1 = আমার পোস্ট
     var showComposer by remember { mutableStateOf(false) }
     var postPendingDelete by remember { mutableStateOf<SocialPost?>(null) }
+    var postPendingComment by remember { mutableStateOf<SocialPost?>(null) }
     var feedRetryToken by remember { mutableIntStateOf(0) }
 
     val feedFlow = remember(repository, feedRetryToken) { repository.observeSocialPostsState() }
@@ -329,7 +335,10 @@ fun SocialMediaScreen(
                             SocialPostCard(
                                 post = post,
                                 isMine = post.userId == currentUserId,
-                                onDeleteClick = { postPendingDelete = post }
+                                currentUserId = currentUserId,
+                                repository = repository,
+                                onDeleteClick = { postPendingDelete = post },
+                                onCommentsClick = { postPendingComment = post }
                             )
                         }
                     }
@@ -364,6 +373,16 @@ fun SocialMediaScreen(
                 )
                 createResult.map { Unit }
             }
+        )
+    }
+
+    postPendingComment?.let { target ->
+        SocialCommentsDialog(
+            post = target,
+            currentUserId = currentUserId,
+            currentUserName = userProfile?.name?.takeIf { it.isNotBlank() } ?: "রক্তদাতা",
+            repository = repository,
+            onDismiss = { postPendingComment = null }
         )
     }
 
@@ -509,9 +528,18 @@ private fun CommunityProfileCard(
 private fun SocialPostCard(
     post: SocialPost,
     isMine: Boolean,
-    onDeleteClick: () -> Unit
+    currentUserId: String,
+    repository: BloodAlertRepository,
+    onDeleteClick: () -> Unit,
+    onCommentsClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val semantic = LocalAppSemanticColors.current
+    val likedFlow = remember(repository, post.postId, currentUserId) {
+        repository.observeSocialPostLiked(post.postId.ifBlank { post.id }, currentUserId)
+    }
+    val isLiked by likedFlow.collectAsState(initial = false)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -621,8 +649,204 @@ private fun SocialPostCard(
                     contentScale = ContentScale.Crop
                 )
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            repository.setSocialPostLiked(
+                                postId = post.postId.ifBlank { post.id },
+                                liked = !isLiked
+                            ).onFailure { error ->
+                                Toast.makeText(
+                                    context,
+                                    error.localizedMessage ?: "পছন্দ সংরক্ষণ করা যায়নি।",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("social_like_${post.postId.ifBlank { post.id }}")
+                ) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = null,
+                        tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isLiked) "পছন্দ হয়েছে" else "পছন্দ")
+                }
+                TextButton(
+                    onClick = onCommentsClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("social_comments_${post.postId.ifBlank { post.id }}")
+                ) {
+                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("মন্তব্য")
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SocialCommentsDialog(
+    post: SocialPost,
+    currentUserId: String,
+    currentUserName: String,
+    repository: BloodAlertRepository,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val postId = post.postId.ifBlank { post.id }
+    var commentText by remember(postId) { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var retryToken by remember(postId) { mutableIntStateOf(0) }
+    val commentsFlow = remember(repository, postId, retryToken) {
+        repository.observeSocialComments(postId)
+    }
+    val commentsState by commentsFlow.collectAsState(initial = SocialCommentsState.Loading)
+
+    AlertDialog(
+        onDismissRequest = { if (!submitting) onDismiss() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("মন্তব্য") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = post.caption.ifBlank { "ছবির পোস্ট" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                when (val state = commentsState) {
+                    SocialCommentsState.Loading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                    is SocialCommentsState.Error -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                        TextButton(onClick = { retryToken++ }) { Text("আবার চেষ্টা করুন") }
+                    }
+                    is SocialCommentsState.Ready -> {
+                        if (state.comments.isEmpty()) {
+                            Text(
+                                text = "এখনও কোনো মন্তব্য নেই। প্রথম মন্তব্যটি লিখুন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 220.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(state.comments, key = { it.commentId.ifBlank { it.id } }) { comment ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text(
+                                                text = if (comment.userId == currentUserId) "${comment.authorName} • আপনি" else comment.authorName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = comment.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = { commentText = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("আপনার মন্তব্য") },
+                    maxLines = 3,
+                    enabled = !submitting
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    submitting = true
+                    scope.launch {
+                        repository.createSocialComment(postId, currentUserName, commentText)
+                            .onSuccess { commentText = "" }
+                            .onFailure { error ->
+                                Toast.makeText(
+                                    context,
+                                    error.localizedMessage ?: "মন্তব্য পাঠানো যায়নি।",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        submitting = false
+                    }
+                },
+                enabled = commentText.isNotBlank() && !submitting,
+                modifier = Modifier.testTag("social_send_comment_button")
+            ) {
+                if (submitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Icon(Icons.Rounded.Send, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("পাঠান")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !submitting) { Text("বন্ধ করুন") }
+        }
+    )
 }
 
 @Composable

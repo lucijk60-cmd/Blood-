@@ -8,6 +8,7 @@ import com.example.data.model.AdminUser
 import com.example.data.model.AppUpdateConfig
 import com.example.data.model.BloodRequest
 import com.example.data.model.HomeBannerConfig
+import com.example.data.model.SocialComment
 import com.example.data.model.SocialPost
 import com.example.data.model.UserProfile
 import com.example.util.FirestoreProvider
@@ -44,6 +45,12 @@ sealed interface SocialFeedState {
     data object Loading : SocialFeedState
     data class Ready(val posts: List<SocialPost>) : SocialFeedState
     data class Error(val message: String, val errorCode: String? = null) : SocialFeedState
+}
+
+sealed interface SocialCommentsState {
+    data object Loading : SocialCommentsState
+    data class Ready(val comments: List<SocialComment>) : SocialCommentsState
+    data class Error(val message: String) : SocialCommentsState
 }
 
 class BloodAlertRepository(
@@ -662,6 +669,125 @@ class BloodAlertRepository(
         }
     }
 
+    fun observeSocialPostLiked(postId: String, userId: String): Flow<Boolean> = callbackFlow {
+        if (postId.isBlank() || userId.isBlank()) {
+            trySend(false)
+            close()
+            return@callbackFlow
+        }
+        val ref = db.collection("social_posts").document(postId)
+            .collection("likes").document(userId)
+        val registration = ref.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.GET, ref.path)
+                trySend(false)
+            } else {
+                trySend(snapshot?.exists() == true)
+            }
+        }
+        awaitClose { registration.remove() }
+    }.catch { emit(false) }
+
+    suspend fun setSocialPostLiked(postId: String, liked: Boolean): Result<Unit> {
+        val uid = requireUserId()
+        if (postId.isBlank() || postId.length > 128) {
+            return Result.failure(IllegalArgumentException("পোস্টটি পাওয়া যায়নি।"))
+        }
+        val ref = db.collection("social_posts").document(postId)
+            .collection("likes").document(uid)
+        return try {
+            db.runTransaction { transaction ->
+                val existing = transaction.get(ref)
+                if (liked && !existing.exists()) {
+                    transaction.set(
+                        ref,
+                        mapOf(
+                            "userId" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else if (!liked && existing.exists()) {
+                    transaction.delete(ref)
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (liked) OperationType.CREATE else OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeSocialComments(postId: String): Flow<SocialCommentsState> = callbackFlow {
+        trySend(SocialCommentsState.Loading)
+        if (postId.isBlank() || postId.length > 128) {
+            trySend(SocialCommentsState.Error("পোস্টটি পাওয়া যায়নি।"))
+            close()
+            return@callbackFlow
+        }
+        val query = db.collection("social_posts").document(postId)
+            .collection("comments")
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(MAX_SOCIAL_COMMENTS)
+        val registration = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.LIST, "social_posts/$postId/comments")
+                trySend(SocialCommentsState.Error("মন্তব্য লোড করা যায়নি। আবার চেষ্টা করুন।"))
+                return@addSnapshotListener
+            }
+            val comments = snapshot?.documents.orEmpty().mapNotNull { doc ->
+                try {
+                    doc.toObject(SocialComment::class.java)?.copy(commentId = doc.id)
+                } catch (e: Exception) {
+                    Log.w(TAG_SOCIAL_FEED, "Skipping unreadable social comment document")
+                    null
+                }
+            }
+            trySend(SocialCommentsState.Ready(comments))
+        }
+        awaitClose { registration.remove() }
+    }.catch { error ->
+        if (error is Exception) {
+            handleFirestoreError(error, OperationType.LIST, "social_posts/$postId/comments")
+        }
+        emit(SocialCommentsState.Error("মন্তব্য লোড করা যায়নি। আবার চেষ্টা করুন।"))
+    }
+
+    suspend fun createSocialComment(
+        postId: String,
+        authorName: String,
+        text: String
+    ): Result<Unit> {
+        val uid = requireUserId()
+        val cleanText = text.trim().take(MAX_SOCIAL_COMMENT_LENGTH)
+        if (postId.isBlank() || postId.length > 128) {
+            return Result.failure(IllegalArgumentException("পোস্টটি পাওয়া যায়নি।"))
+        }
+        if (cleanText.isBlank()) {
+            return Result.failure(IllegalArgumentException("মন্তব্য লিখুন।"))
+        }
+        val postRef = db.collection("social_posts").document(postId)
+        val commentRef = postRef.collection("comments").document()
+        return try {
+            commentRef.set(
+                mapOf(
+                    "commentId" to commentRef.id,
+                    "userId" to uid,
+                    "authorName" to authorName.trim().ifBlank { "রক্তদাতা" }.take(100),
+                    "text" to cleanText,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, commentRef.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun uploadSocialImage(uri: Uri): Result<String> {
         val uid = requireUserId()
         return try {
@@ -700,6 +826,8 @@ class BloodAlertRepository(
     companion object {
         private const val TAG_SOCIAL_FEED = "SocialFeed"
         private const val SOCIAL_FEED_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000L
+        private const val MAX_SOCIAL_COMMENTS = 100L
+        private const val MAX_SOCIAL_COMMENT_LENGTH = 1000
         private val VALID_BLOOD_GROUPS = setOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-")
         private val VALID_REQUEST_STATUSES = setOf("ACTIVE", "FULFILLED", "CANCELLED")
         private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")

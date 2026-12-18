@@ -2,13 +2,14 @@
 
 জরুরি রক্তের প্রয়োজনে ৩০ কিলোমিটার ব্যাসার্ধের মধ্যে রক্তদাতা ও রোগীর পরিবারকে দ্রুত সংযুক্ত করার নেটিভ অ্যান্ড্রয়েড অ্যাপ্লিকেশন (**Kotlin + Jetpack Compose + Firebase**)।
 
-বর্তমান সংস্করণ: **v1.13** (`versionCode = 14`, প্যাকেজ `com.aistudio.blooddonor.alertbd`)
+বর্তমান সংস্করণ: **v1.14** (`versionCode = 15`, প্যাকেজ `com.aistudio.blooddonor.alertbd`)
 
 ## মূল বৈশিষ্ট্য
 
 - **৩০ কিমি স্মার্ট সতর্কবার্তা:** নতুন আবেদন তৈরি হলে রক্তের গ্রুপ ও Haversine দূরত্ব মিলিয়ে নিকটস্থ সক্রিয় রক্তদাতাদের কাছে জরুরি পুশ ও ফোরগ্রাউন্ড অ্যালার্ট পৌঁছায়।
 - **গুগল সাইন-ইন (Credential Manager):** নিরাপদ প্রমাণীকরণ ও প্রোফাইল ব্যবস্থাপনা (রক্তদাতা উপলভ্যতা ও নোটিফিকেশন টগলসহ)।
 - **সরাসরি WhatsApp ও Google Maps:** প্রতিটি আবেদনে এক ট্যাপেই WhatsApp চ্যাট এবং হাসপাতালের GPS দিকনির্দেশনা।
+- **রক্ত ও কমিউনিটি মিডিয়া একসাথে:** Home-এ জরুরি CTA ও সক্রিয় আবেদনের পাশে Firebase-এ থাকা সাম্প্রতিক পোস্টের preview। Community-তে লেখা/ছবি পোস্ট, নিজের পোস্ট ফিল্টার, পোস্ট মুছুন, per-user পছন্দ এবং মন্তব্য করা যায়।
 - **অ্যাডমিন ও সুপার অ্যাডমিন নিয়ন্ত্রণ:** হোম ব্যানার সম্পাদনা, আবেদন পর্যবেক্ষণ এবং অ্যাডমিন তালিকা ব্যবস্থাপনা।
 - **ডোনার স্বাস্থ্য পরামর্শ:** অফলাইন ক্লিনিক্যাল গাইড এবং লাইভ Gemini উত্তর যা একটি সুরক্ষিত Cloud Function প্রক্সির মাধ্যমে আসে — **অ্যাপের ভেতরে কোনো API key নেই**।
 - **ইন-অ্যাপ আপডেট:** অ্যাডমিন যে সংস্করণ প্রকাশ করেন তার APK লিংক অবশ্যই HTTPS হতে হয়।
@@ -19,7 +20,7 @@
 | --- | --- |
 | `app/` | Kotlin + Jetpack Compose অ্যান্ড্রয়েড অ্যাপ |
 | `firestore.rules`, `storage.rules` | Firestore ও Cloud Storage নিরাপত্তা নীতি (default deny) |
-| `firestore.test.js` | Firebase Emulator দিয়ে rules পরীক্ষা (১৮টি টেস্ট) |
+| `firestore.test.js` | Firebase Emulator দিয়ে rules পরীক্ষা |
 | `functions/` | Cloud Functions (৩০ কিমি FCM অ্যালার্ট, `donorHealthAdvice` Gemini প্রক্সি, health check) |
 | `functions/index.test.js` | Cloud Functions ইউনিট টেস্ট |
 | `public/` | Render Static Site-এর জন্য কম্প্যানিয়ন ওয়েব পোর্টাল (CSP হেডার সহ) |
@@ -29,6 +30,7 @@
 | `SECURITY_AUDIT_REPORT.md` | সর্বশেষ নিরাপত্তা অডিট প্রতিবেদন |
 | `UPDATE_REPORT.md` | এই আপডেটে কী কী পরিবর্তন হয়েছে |
 | `SOCIAL_MEDIA_FIX_REPORT.md` | কমিউনিটি ফিড retry/error diagnosis ফিক্স ও যাচাই |
+| `COMMUNITY_HOME_REDESIGN_REPORT.md` | Home ও Community UI সমন্বয় এবং যাচাই |
 
 ## লোকাল বিল্ড ও টেস্ট
 

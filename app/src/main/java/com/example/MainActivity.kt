@@ -493,6 +493,7 @@ fun MainApp(
                                     isAdmin = isAdmin,
                                     isSuperAdmin = isSuperAdmin,
                                     onOpenAdmin = { selectedTab = 3 },
+                                    onOpenCommunity = { selectedTab = 4 },
                                     onNavigateToCreateRequest = { selectedTab = 1 },
                                     onOpenProfile = { showProfileDialog = true },
                                     onEnableLocationClicked = {
