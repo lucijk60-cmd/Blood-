@@ -104,7 +104,12 @@ See `SECURITY_AUDIT_REPORT.md` for the full table. Summary: 11 fixed, 4 open (re
 - Gitleaks now runs as a pinned, checksum-verified binary (full history) instead of the unmaintained action wrapper; CodeQL and Gitleaks passed in CI. Dependency Review depends on the dependency graph and was the only failing job in the first run (retried after enabling vulnerability alerts).
 - Commit/PR numbers are reported in the final chat message and in the GitHub PR page.
 
-## 11. Remaining work / blockers
+## 11. CI results after merge
+
+- `Android CI` on `main` (429e19a): success. `Security Scan` on `main`: success. Both also passed on the PR head.
+- GitHub triggered automatic Dependabot update jobs after security updates were enabled; two of them reported an updater error. The logs require write access and were not visible to the integration, so the cause is unconfirmed (not investigated further). No Dependabot pull requests were created.
+
+## 12. Remaining work / blockers
 
 1. Deploy rules, Functions (`donorHealthAdvice` with `GEMINI_API_KEY` secret) and enable App Check + API-key restrictions.
 2. Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD` secrets; rotate the Gemini key if it was distributed before.
