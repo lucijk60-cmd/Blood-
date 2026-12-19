@@ -48,6 +48,7 @@ import com.example.data.model.AdminUser
 import com.example.data.repository.BloodAlertRepository
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.EmergencyNotificationHelper
+import com.example.util.EmergencyNotificationResult
 import com.example.util.GeoUtils
 import com.google.firebase.auth.FirebaseAuth
 
@@ -106,8 +107,13 @@ fun AdminControlScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            EmergencyNotificationHelper.sendTestNotification(context)
-                            Toast.makeText(context, "টেস্ট নোটিফিকেশন পাঠানো হয়েছে।", Toast.LENGTH_SHORT).show()
+                            val result = EmergencyNotificationHelper.sendTestNotification(context)
+                            val message = if (result == EmergencyNotificationResult.POSTED) {
+                                "এই ডিভাইসে নোটিফিকেশন পরীক্ষা সফল হয়েছে; এটি কোনো ডোনারকে পাঠানো হয়নি।"
+                            } else {
+                                "এই ডিভাইসে নোটিফিকেশন পরীক্ষা ব্যর্থ: $result"
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         },
                         modifier = Modifier.size(48.dp)
                     ) {

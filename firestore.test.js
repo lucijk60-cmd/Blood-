@@ -202,26 +202,28 @@ test("Requester can mark their own blood request as FULFILLED and cannot mutate 
   );
 });
 
-test("Banner config rejects javascript URLs and allows valid HTTPS URLs for admin", async () => {
+test("Banner config rejects unsafe and plain HTTP URLs; verified admins may save HTTPS config", async () => {
   const adminDb = testEnv.authenticatedContext(SUPER_ADMIN_UID, {
     email: SUPER_ADMIN_EMAIL,
     email_verified: true,
   }).firestore();
 
-  await assertFails(
-    adminDb.collection("app_config").doc("banner").set({
-      imageUrl: "javascript:alert(1)",
-      title: "Test",
-      subtitle: "Sub",
-      clickActionUrl: "",
-      isVisible: true,
-      updatedBy: SUPER_ADMIN_EMAIL,
-    })
-  );
+  for (const imageUrl of ["javascript:alert(1)", "http://example.org/banner.jpg"]) {
+    await assertFails(
+      adminDb.collection("app_config").doc("banner").set({
+        imageUrl,
+        title: "Test",
+        subtitle: "Sub",
+        clickActionUrl: "",
+        isVisible: true,
+        updatedBy: SUPER_ADMIN_EMAIL,
+      })
+    );
+  }
 
   await assertSucceeds(
     adminDb.collection("app_config").doc("banner").set({
-      imageUrl: "",
+      imageUrl: "https://example.org/banner.jpg",
       title: "রক্তদানে এগিয়ে আসুন",
       subtitle: "আপনার এক ব্যাগ রক্ত বাঁচাতে পারে একটি জীবন",
       clickActionUrl: "https://example.org",
@@ -229,6 +231,45 @@ test("Banner config rejects javascript URLs and allows valid HTTPS URLs for admi
       updatedBy: SUPER_ADMIN_EMAIL,
     })
   );
+});
+
+test("Regular admins can edit banners but cannot publish APK updates", async () => {
+  const regularAdminEmail = "moderator@example.com";
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("admins").doc(regularAdminEmail).set({
+      email: regularAdminEmail,
+      role: "ADMIN",
+    });
+  });
+
+  const adminDb = testEnv.authenticatedContext("moderator_uid", {
+    email: regularAdminEmail,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(adminDb.collection("app_config").doc("banner").set({
+    title: "সেবা",
+    subtitle: "রক্তদাতা সহায়তা",
+    isVisible: true,
+    imageUrl: "",
+    clickActionUrl: "",
+  }));
+  await assertFails(adminDb.collection("app_config").doc("update").set({
+    latestVersionCode: 17,
+    latestVersionName: "1.16",
+    apkDownloadUrl: "https://example.org/app.apk",
+    forceUpdate: false,
+  }));
+
+  const superAdminDb = testEnv.authenticatedContext(SUPER_ADMIN_UID, {
+    email: SUPER_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(superAdminDb.collection("app_config").doc("update").set({
+    latestVersionCode: 17,
+    latestVersionName: "1.16",
+    apkDownloadUrl: "https://example.org/app.apk",
+    forceUpdate: false,
+  }));
 });
 
 test("Authenticated user can create a social post and another user can read it", async () => {

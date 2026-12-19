@@ -65,7 +65,10 @@ Add these repository secrets under *Settings → Secrets and variables → Actio
 | `KEY_PASSWORD` | Yes (release) | Key password |
 | `GOOGLE_SERVICES_JSON_BASE64` | No | Overrides the repository `app/google-services.json` |
 
-Create a release by pushing a tag (`git tag v1.11 && git push origin v1.11`) or by running the
+The v1.16 APK produced for this task is a debug build. Do not publish it to an app store.
+Create a production release only after Firebase and device checks pass and a private release key is configured.
+
+Create a release by pushing a tag (`git tag v1.16 && git push origin v1.16`) or by running the
 *Android Release Build* workflow manually. Debug builds are produced by *Android CI* on every push.
 
 ## 6. Web portal (Render)

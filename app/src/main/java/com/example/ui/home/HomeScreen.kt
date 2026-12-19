@@ -2,7 +2,10 @@ package com.example.ui.home
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,6 +87,8 @@ import com.example.data.repository.SocialFeedState
 import com.example.ui.components.SemanticStatusBadge
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.GeoUtils
+import com.example.util.EmergencyNotificationHelper
+import com.example.util.EmergencyNotificationResult
 import com.example.util.SafeUrlValidator
 import com.example.util.WhatsAppHelper
 import kotlinx.coroutines.launch
@@ -105,7 +110,8 @@ fun HomeScreen(
     isAdmin: Boolean = false,
     isSuperAdmin: Boolean = false,
     onOpenAdmin: () -> Unit = {},
-    onOpenCommunity: () -> Unit = {}
+    onOpenCommunity: () -> Unit = {},
+    onRetryRequests: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -336,28 +342,52 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val notificationsReady = hasNotificationPermission && (userProfile?.notificationsEnabled != false)
+                val notificationAvailability = EmergencyNotificationHelper.notificationAvailability(context)
+                val notificationsReady = notificationAvailability == EmergencyNotificationResult.READY_TO_POST &&
+                    (userProfile?.notificationsEnabled != false)
                 StatusMonitorCard(
                     icon = if (notificationsReady) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                     title = when {
-                        !hasNotificationPermission -> "নোটিফিকেশন অনুমতি প্রয়োজন"
+                        notificationAvailability == EmergencyNotificationResult.PERMISSION_DENIED -> "নোটিফিকেশন অনুমতি প্রয়োজন"
+                        notificationAvailability == EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED -> "অ্যাপ নোটিফিকেশন বন্ধ"
+                        notificationAvailability == EmergencyNotificationResult.CHANNEL_DISABLED -> "জরুরি অ্যালার্ট চ্যানেল বন্ধ"
                         userProfile?.notificationsEnabled == false -> "নোটিফিকেশন সাময়িক বন্ধ"
                         else -> "জরুরি অ্যালার্ট ও WhatsApp সক্রিয়"
                     },
                     subtitle = when {
-                        !hasNotificationPermission -> "৩০ কিমির মধ্যে জরুরি রক্তের অ্যালার্ট পেতে অনুমতি দিন"
+                        notificationAvailability == EmergencyNotificationResult.PERMISSION_DENIED -> "জরুরি রক্তের অ্যালার্ট পেতে Android অনুমতি দিন"
+                        notificationAvailability == EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED -> "Android সেটিংসে Blood Donor Alert-এর নোটিফিকেশন চালু করুন"
+                        notificationAvailability == EmergencyNotificationResult.CHANNEL_DISABLED -> "Android সেটিংসে জরুরি রক্তের অ্যালার্ট চ্যানেল চালু করুন"
                         userProfile?.notificationsEnabled == false -> "প্রোফাইল থেকে পুশ নোটিফিকেশন পুনরায় চালু করুন"
                         else -> "ম্যাচিং আবেদন তৈরি হলেই সাথে সাথে সতর্কবার্তা পাবেন"
                     },
                     isPositive = notificationsReady,
                     actionLabel = when {
-                        !hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> "অনুমতি দিন"
+                        notificationAvailability == EmergencyNotificationResult.PERMISSION_DENIED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> "অনুমতি দিন"
+                        notificationAvailability == EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED ||
+                            notificationAvailability == EmergencyNotificationResult.CHANNEL_DISABLED -> "সেটিংস খুলুন"
                         userProfile?.notificationsEnabled == false -> "চালু করুন"
                         else -> null
                     },
                     onActionClick = {
-                        if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (notificationAvailability == EmergencyNotificationResult.PERMISSION_DENIED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (notificationAvailability == EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED ||
+                            notificationAvailability == EmergencyNotificationResult.CHANNEL_DISABLED
+                        ) {
+                            val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                notificationAvailability == EmergencyNotificationResult.CHANNEL_DISABLED
+                            ) {
+                                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, EmergencyNotificationHelper.CHANNEL_ID)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                            }
+                            context.startActivity(settingsIntent)
                         } else {
                             onOpenProfile()
                         }
@@ -525,6 +555,13 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = onRetryRequests,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("আবার চেষ্টা করুন")
+                            }
                         }
                     }
                 }

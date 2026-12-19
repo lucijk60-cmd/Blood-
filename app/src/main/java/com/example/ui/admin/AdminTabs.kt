@@ -73,6 +73,7 @@ import com.example.ui.components.BloodGroupMedallion
 import com.example.ui.components.SemanticStatusBadge
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.EmergencyNotificationHelper
+import com.example.util.EmergencyNotificationResult
 import com.example.util.GeoUtils
 import com.example.util.SafeUrlValidator
 import kotlinx.coroutines.launch
@@ -255,7 +256,7 @@ fun BannerManagementTab(
 
                     OutlinedButton(
                         onClick = {
-                            imageUrlInput = "https://images.unsplash.com/photo-1615461066841-6116e61058f4?w=1200&q=80"
+                            imageUrlInput = ""
                             titleInput = "রক্তদান জীবনদান | জরুরি রক্তের সেবা"
                             subtitleInput = "নিকটস্থ রক্তদাতাদের সাথে দ্রুত যোগাযোগ করুন"
                         },
@@ -345,12 +346,12 @@ fun BannerManagementTab(
 
                     Button(
                         onClick = {
-                            if (!SafeUrlValidator.isValidHttpUrl(imageUrlInput, allowBlank = true)) {
-                                Toast.makeText(context, "ছবির লিংকটি অবশ্যই https:// বা http:// হতে হবে।", Toast.LENGTH_LONG).show()
+                            if (!SafeUrlValidator.isValidHttpsUrl(imageUrlInput, allowBlank = true)) {
+                                Toast.makeText(context, "ছবির লিংকটি অবশ্যই https:// হতে হবে।", Toast.LENGTH_LONG).show()
                                 return@Button
                             }
-                            if (!SafeUrlValidator.isValidHttpUrl(clickUrlInput, allowBlank = true)) {
-                                Toast.makeText(context, "ক্লিক লিংকটি অবশ্যই https:// বা http:// হতে হবে।", Toast.LENGTH_LONG).show()
+                            if (!SafeUrlValidator.isValidHttpsUrl(clickUrlInput, allowBlank = true)) {
+                                Toast.makeText(context, "ক্লিক লিংকটি অবশ্যই https:// হতে হবে।", Toast.LENGTH_LONG).show()
                                 return@Button
                             }
                             isSaving = true
@@ -648,8 +649,13 @@ fun ManageRequestsTab(
                         ) {
                             Button(
                                 onClick = {
-                                    EmergencyNotificationHelper.sendEmergencyAlertNotification(context, req, null)
-                                    Toast.makeText(context, "অ্যালার্ট প্রদর্শিত হয়েছে।", Toast.LENGTH_SHORT).show()
+                                    val result = EmergencyNotificationHelper.sendEmergencyAlertNotification(context, req, null)
+                                    val message = if (result == EmergencyNotificationResult.POSTED) {
+                                        "এই ডিভাইসে আবেদন অ্যালার্ট প্রদর্শিত হয়েছে।"
+                                    } else {
+                                        "অ্যালার্ট প্রদর্শিত হয়নি: $result"
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 shape = RoundedCornerShape(10.dp),

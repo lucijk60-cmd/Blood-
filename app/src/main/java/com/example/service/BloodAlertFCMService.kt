@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.data.model.BloodRequest
-import com.example.util.EmergencyNotificationHelper
 import com.example.util.FirestoreProvider
 import com.example.util.NotificationEligibility
 import com.google.firebase.Timestamp
@@ -176,19 +175,7 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 createdAt = timestampMs?.let { Timestamp(Date(it)) }
             )
 
-            val locPrefs = getSharedPreferences("user_location_prefs", Context.MODE_PRIVATE)
-            val latKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "last_lat")
-            val lonKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "last_lon")
-            val groupKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_blood_group")
-            val availableKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_is_available")
-            val notifKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, "cached_notifications_enabled")
             val ownIdsKey = BloodAlertForegroundService.scopedPreferenceKey(applicationContext, BloodAlertForegroundService.KEY_OWN_CREATED_IDS)
-
-            val savedLat = if (locPrefs.contains(latKey)) locPrefs.getFloat(latKey, 0f).toDouble() else null
-            val savedLon = if (locPrefs.contains(lonKey)) locPrefs.getFloat(lonKey, 0f).toDouble() else null
-            val cachedGroup = locPrefs.getString(groupKey, null)
-            val cachedAvailable = locPrefs.getBoolean(availableKey, false)
-            val cachedNotifEnabled = locPrefs.getBoolean(notifKey, true)
 
             val servicePrefs = getSharedPreferences(BloodAlertForegroundService.PREFS_NAME, Context.MODE_PRIVATE)
             val ownCreatedIds = servicePrefs.getStringSet(ownIdsKey, emptySet()) ?: emptySet()
@@ -196,13 +183,16 @@ class BloodAlertFCMService : FirebaseMessagingService() {
             val eligibility = NotificationEligibility.shouldTriggerEmergencyAlert(
                 currentUserId = currentUid,
                 currentUserEmail = currentEmail,
-                donorBloodGroup = cachedGroup,
-                isAvailableDonor = cachedAvailable,
-                notificationsEnabled = cachedNotifEnabled,
-                donorLat = savedLat,
-                donorLon = savedLon,
+                // Cloud Functions sends only after checking opt-in, compatibility and distance.
+                // Do not re-check stale local profile/location caches for a targeted push.
+                donorBloodGroup = null,
+                isAvailableDonor = true,
+                notificationsEnabled = true,
+                donorLat = null,
+                donorLon = null,
                 request = request,
-                ownCreatedRequestIds = ownCreatedIds
+                ownCreatedRequestIds = ownCreatedIds,
+                maxAgeMillis = 60 * 60 * 1000L
             )
 
             if (!eligibility.shouldAlert) {
@@ -210,16 +200,14 @@ class BloodAlertFCMService : FirebaseMessagingService() {
                 return
             }
 
-            if (!BloodAlertForegroundService.claimAlertNotification(applicationContext, requestId)) {
-                Log.d(TAG, "Request $requestId already claimed for notification.")
-                return
-            }
-
-            EmergencyNotificationHelper.sendEmergencyAlertNotification(
+            val postResult = BloodAlertForegroundService.postAlertOnce(
                 context = applicationContext,
                 request = request,
-                distanceKm = eligibility.distanceKm
+                distanceKm = data["distanceKm"]?.toDoubleOrNull() ?: eligibility.distanceKm
             )
+            if (postResult != com.example.util.EmergencyNotificationResult.POSTED) {
+                Log.w(TAG, "FCM alert $requestId was not posted: $postResult")
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error handling FCM message", e)
         }

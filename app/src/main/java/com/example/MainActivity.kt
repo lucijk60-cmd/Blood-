@@ -60,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import com.example.data.model.AdminUser
@@ -147,21 +149,24 @@ fun MainApp(
 
     val signedInUser = currentUser
     if (signedInUser == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = auth.currentUser }
-        )
+        MyApplicationTheme(darkTheme = false) {
+            AuthScreen(
+                onAuthSuccess = { currentUser = auth.currentUser }
+            )
+        }
         return
     }
 
     key(signedInUser.uid) {
         val uid = signedInUser.uid
         val currentEmail = signedInUser.email
-        val isSuperAdmin = AdminUser.isSuperAdmin(currentEmail)
+        val hasVerifiedEmail = signedInUser.isEmailVerified
+        val isSuperAdmin = hasVerifiedEmail && AdminUser.isSuperAdmin(currentEmail)
         val repository = remember(context) { BloodAlertRepository(context) }
 
         val isRegisteredAdmin by repository.observeIsAdmin(currentEmail)
             .collectAsState(initial = false)
-        val isAdmin = isSuperAdmin || isRegisteredAdmin
+        val isAdmin = hasVerifiedEmail && (isSuperAdmin || isRegisteredAdmin)
 
         // 0 = হোম, 1 = আবেদন, 2 = স্বাস্থ্য, 3 = অ্যাডমিন, 4 = কমিউনিটি
         var selectedTab by remember { mutableIntStateOf(0) }
@@ -256,9 +261,19 @@ fun MainApp(
         }
 
         val profile by repository.observeUserProfile(uid).collectAsState(initial = null)
-        val requestsState by repository.observeActiveRequestsState()
+        var requestsRetryKey by remember { mutableIntStateOf(0) }
+        val requestsFeed = remember(repository, requestsRetryKey) {
+            repository.observeActiveRequestsState()
+        }
+        val requestsState by requestsFeed
             .collectAsState(initial = RequestsFeedState.Loading)
         val activeRequests = (requestsState as? RequestsFeedState.Ready)?.requests.orEmpty()
+        var notificationResumeRetryKey by remember { mutableIntStateOf(0) }
+        var hasResumedOnce by remember { mutableStateOf(false) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            if (hasResumedOnce) notificationResumeRetryKey++
+            hasResumedOnce = true
+        }
         val updateConfig by repository.observeAppUpdateConfig().collectAsState(initial = null)
 
         val intentReqId = pendingNotificationIntent?.getStringExtra("EXTRA_REQ_ID")
@@ -326,7 +341,7 @@ fun MainApp(
             }
         }
 
-        LaunchedEffect(activeRequests, userLat, userLon, profile) {
+        LaunchedEffect(activeRequests, userLat, userLon, profile, notificationResumeRetryKey) {
             val servicePrefs = context.getSharedPreferences(
                 BloodAlertForegroundService.PREFS_NAME,
                 Context.MODE_PRIVATE
@@ -351,14 +366,15 @@ fun MainApp(
                     request = req,
                     ownCreatedRequestIds = ownCreatedIds
                 )
-                if (eligibility.shouldAlert &&
-                    BloodAlertForegroundService.claimAlertNotification(context, req.requestId)
-                ) {
-                    EmergencyNotificationHelper.sendEmergencyAlertNotification(
+                if (eligibility.shouldAlert) {
+                    val postResult = BloodAlertForegroundService.postAlertOnce(
                         context = context,
                         request = req,
                         distanceKm = eligibility.distanceKm
                     )
+                    if (postResult != com.example.util.EmergencyNotificationResult.POSTED) {
+                        android.util.Log.i("MainActivity", "Alert ${req.requestId} not posted: $postResult")
+                    }
                 }
             }
         }
@@ -590,6 +606,7 @@ fun MainApp(
                                     isSuperAdmin = isSuperAdmin,
                                     onOpenAdmin = { selectedTab = 3 },
                                     onOpenCommunity = { selectedTab = 4 },
+                                    onRetryRequests = { requestsRetryKey += 1 },
                                     onNavigateToCreateRequest = { selectedTab = 1 },
                                     onOpenProfile = { showProfileDialog = true },
                                     onEnableLocationClicked = {

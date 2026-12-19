@@ -59,6 +59,7 @@ import com.example.data.model.UserProfile
 import com.example.ui.components.BloodGroupSelectorGrid
 import com.example.ui.theme.LocalAppSemanticColors
 import com.example.util.EmergencyNotificationHelper
+import com.example.util.EmergencyNotificationResult
 import kotlinx.coroutines.launch
 
 @Composable
@@ -224,10 +225,18 @@ fun DonorProfileDialog(
 
                 OutlinedButton(
                     onClick = {
-                        EmergencyNotificationHelper.sendTestNotification(context)
+                        val result = EmergencyNotificationHelper.sendTestNotification(context)
+                        val message = when (result) {
+                            EmergencyNotificationResult.POSTED -> "এই ডিভাইসে নোটিফিকেশন পরীক্ষা সফল হয়েছে।"
+                            EmergencyNotificationResult.PERMISSION_DENIED -> "Android নোটিফিকেশন অনুমতি দেওয়া নেই।"
+                            EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED -> "Android সেটিংসে অ্যাপ নোটিফিকেশন বন্ধ আছে।"
+                            EmergencyNotificationResult.CHANNEL_DISABLED -> "Android সেটিংসে জরুরি অ্যালার্ট চ্যানেল বন্ধ আছে।"
+                            EmergencyNotificationResult.ALREADY_HANDLED -> "নোটিফিকেশনটি আগেই দেখানো হয়েছে।"
+                            else -> "এই ডিভাইসে নোটিফিকেশন দেখানো যায়নি।"
+                        }
                         Toast.makeText(
                             context,
-                            "টেস্ট নোটিফিকেশন পাঠানো হয়েছে। নোটিফিকেশন বার দেখুন।",
+                            message,
                             Toast.LENGTH_LONG
                         ).show()
                     },

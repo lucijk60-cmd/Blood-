@@ -1,11 +1,11 @@
 # Security Policy — Blood Donor Alert
 
-## Supported versions
+## Version policy
 
 | Version | Supported |
 | ------- | --------- |
-| 1.11.x  | Yes       |
-| < 1.11  | No (please update) |
+| 1.16.x  | Candidate only; debug build, not yet a production release |
+| Earlier | Update to a signed release after it is published |
 
 ## Reporting a vulnerability
 

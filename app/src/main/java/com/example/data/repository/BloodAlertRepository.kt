@@ -23,14 +23,16 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
@@ -149,6 +151,8 @@ class BloodAlertRepository(
                 updates["hasLocation"] = false
             } else {
                 existing.get("createdAt")?.let { updates["createdAt"] = it }
+                if (!existing.contains("isAvailableDonor")) updates["isAvailableDonor"] = true
+                if (!existing.contains("notificationsEnabled")) updates["notificationsEnabled"] = true
             }
             email?.takeIf { it.isNotBlank() }?.let { updates["email"] = it.take(160) }
             if (latitude != null && longitude != null &&
@@ -174,8 +178,20 @@ class BloodAlertRepository(
 
     fun observeActiveRequestsState(): Flow<RequestsFeedState> = callbackFlow {
         trySend(RequestsFeedState.Loading)
+        val firstCallback = CompletableDeferred<Unit>()
+        val timeoutJob = launch {
+            val received = withTimeoutOrNull(15_000L) {
+                firstCallback.await()
+                true
+            } ?: false
+            if (!received) {
+                trySend(RequestsFeedState.Error("সার্ভার থেকে আবেদন পেতে ১৫ সেকেন্ডের বেশি সময় লাগছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"))
+            }
+        }
         val query = db.collection("requests").whereEqualTo("status", "ACTIVE")
         val registration = query.addSnapshotListener { snapshot, error ->
+            firstCallback.complete(Unit)
+            timeoutJob.cancel()
             if (error != null) {
                 handleFirestoreError(error, OperationType.LIST, "requests")
                 trySend(
@@ -185,18 +201,36 @@ class BloodAlertRepository(
                 )
                 return@addSnapshotListener
             }
-            val list = snapshot?.documents?.mapNotNull { doc ->
-                doc.toObject(BloodRequest::class.java)?.copy(
-                    requestId = doc.id,
-                    createdAt = doc.getTimestamp(
-                        "createdAt",
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            if (snapshot == null) {
+                trySend(RequestsFeedState.Error("সার্ভার থেকে আবেদনের তথ্য পাওয়া যায়নি। আবার চেষ্টা করুন।"))
+                return@addSnapshotListener
+            }
+            var malformedDocuments = 0
+            val list = snapshot.documents.mapNotNull { doc ->
+                try {
+                    doc.toObject(BloodRequest::class.java)?.copy(
+                        requestId = doc.id,
+                        createdAt = doc.getTimestamp(
+                            "createdAt",
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
                     )
-                )
-            }?.sortedByDescending { it.createdAt?.seconds ?: 0L }.orEmpty()
+                } catch (parseError: Exception) {
+                    malformedDocuments++
+                    handleFirestoreError(parseError, OperationType.LIST, "requests/${doc.id}")
+                    null
+                }
+            }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            if (snapshot.documents.isNotEmpty() && list.isEmpty() && malformedDocuments > 0) {
+                trySend(RequestsFeedState.Error("আবেদনের তথ্যের ফরম্যাট সঠিক নয়। অ্যাডমিনকে জানান।"))
+                return@addSnapshotListener
+            }
             trySend(RequestsFeedState.Ready(list))
         }
-        awaitClose { registration.remove() }
+        awaitClose {
+            timeoutJob.cancel()
+            registration.remove()
+        }
     }.catch { error ->
         if (error is Exception) {
             handleFirestoreError(error, OperationType.LIST, "requests")

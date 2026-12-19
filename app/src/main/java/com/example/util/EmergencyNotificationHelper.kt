@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -19,6 +20,16 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.BloodRequest
 import com.example.ui.alert.WhatsAppTrampolineActivity
+
+enum class EmergencyNotificationResult {
+    READY_TO_POST,
+    POSTED,
+    ALREADY_HANDLED,
+    PERMISSION_DENIED,
+    APP_NOTIFICATIONS_DISABLED,
+    CHANNEL_DISABLED,
+    FAILED
+}
 
 object EmergencyNotificationHelper {
     private const val TAG = "EmergencyNotification"
@@ -52,12 +63,31 @@ object EmergencyNotificationHelper {
         }
     }
 
+    fun notificationAvailability(context: Context): EmergencyNotificationResult {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return EmergencyNotificationResult.PERMISSION_DENIED
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return EmergencyNotificationResult.APP_NOTIFICATIONS_DISABLED
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) {
+                return EmergencyNotificationResult.CHANNEL_DISABLED
+            }
+        }
+        return EmergencyNotificationResult.READY_TO_POST
+    }
+
+    @SuppressLint("MissingPermission")
     fun sendEmergencyAlertNotification(
         context: Context,
         request: BloodRequest,
         distanceKm: Double? = null
-    ) {
+    ): EmergencyNotificationResult {
         createNotificationChannel(context)
+        val availability = notificationAvailability(context)
+        if (availability != EmergencyNotificationResult.READY_TO_POST) return availability
 
         val bagsText = GeoUtils.toBengaliNumber(request.bagsCount)
         val distanceInfo = if (distanceKm != null) " • ${GeoUtils.formatDistanceBengali(distanceKm)} দূরে" else ""
@@ -177,39 +207,33 @@ object EmergencyNotificationHelper {
 
         val notification = builder.build()
 
-        val canPost = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-
-        if (canPost) {
-            try {
-                NotificationManagerCompat.from(context).notify(
-                    request.requestId.hashCode(),
-                    notification
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "Notification post failed: ${e.message}")
-            }
+        return try {
+            NotificationManagerCompat.from(context).notify(request.requestId.hashCode(), notification)
+            EmergencyNotificationResult.POSTED
+        } catch (e: Exception) {
+            Log.w(TAG, "Notification post failed: ${e.message}")
+            EmergencyNotificationResult.FAILED
         }
     }
 
-    fun sendTestNotification(context: Context) {
-        val testRequest = BloodRequest(
-            requestId = "test_alert_" + System.currentTimeMillis(),
-            patientName = "হাসান মাহমুদ (পরীক্ষামূলক অ্যালার্ট)",
-            bloodGroup = "O+",
-            bagsCount = 1,
-            locationName = "ঢাকা মেডিকেল কলেজ হাসপাতাল",
-            whatsappNumber = "01700000000",
-            reason = "নোটিফিকেশন সিস্টেম ও সাউন্ড সফলভাবে সক্রিয় রয়েছে!",
-            latitude = 23.7259,
-            longitude = 90.3976
-        )
-        sendEmergencyAlertNotification(context, testRequest, distanceKm = 2.5)
+    @SuppressLint("MissingPermission")
+    fun sendTestNotification(context: Context): EmergencyNotificationResult {
+        createNotificationChannel(context)
+        val availability = notificationAvailability(context)
+        if (availability != EmergencyNotificationResult.READY_TO_POST) return availability
+        return try {
+            val diagnostic = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_blood_drop_notif)
+                .setContentTitle("নোটিফিকেশন পরীক্ষা")
+                .setContentText("এই ডিভাইসে নোটিফিকেশন প্রদর্শন করা যাচ্ছে।")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(0xB10D, diagnostic)
+            EmergencyNotificationResult.POSTED
+        } catch (e: Exception) {
+            Log.w(TAG, "Diagnostic notification failed: ${e.message}")
+            EmergencyNotificationResult.FAILED
+        }
     }
 }

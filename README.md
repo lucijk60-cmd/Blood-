@@ -2,7 +2,7 @@
 
 জরুরি রক্তের প্রয়োজনে ৩০ কিলোমিটার ব্যাসার্ধের মধ্যে রক্তদাতা ও রোগীর পরিবারকে দ্রুত সংযুক্ত করার নেটিভ অ্যান্ড্রয়েড অ্যাপ্লিকেশন (**Kotlin + Jetpack Compose + Firebase**)।
 
-বর্তমান সংস্করণ: **v1.15** (`versionCode = 16`, প্যাকেজ `com.aistudio.blooddonor.alertbd`)
+বর্তমান সংস্করণ: **v1.16** (`versionCode = 17`, প্যাকেজ `com.aistudio.blooddonor.alertbd`)
 
 ## মূল বৈশিষ্ট্য
 

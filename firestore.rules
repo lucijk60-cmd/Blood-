@@ -73,6 +73,13 @@ service cloud.firestore {
              isValidHttpUrl(data[field]);
     }
 
+    function isOptionalValidHttpsUrl(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] == '' ||
+             isValidHttpsUrl(data[field]);
+    }
+
     function isValidCoordinatePair(data) {
       return (!('latitude' in data) && !('longitude' in data)) ||
              (data.latitude == null && data.longitude == null) ||
@@ -157,8 +164,8 @@ service cloud.firestore {
              data.subtitle is string &&
              data.subtitle.size() <= 300 &&
              data.isVisible is bool &&
-             isOptionalValidHttpUrl(data, 'imageUrl') &&
-             isOptionalValidHttpUrl(data, 'clickActionUrl');
+             isOptionalValidHttpsUrl(data, 'imageUrl') &&
+             isOptionalValidHttpsUrl(data, 'clickActionUrl');
     }
 
     function isValidUpdateConfig() {
@@ -285,10 +292,8 @@ service cloud.firestore {
     // App Configuration (Managed by Verified Admin / Super Admin)
     match /app_config/{configId} {
       allow read: if isSignedIn();
-      allow write: if isAdmin() && (
-        (configId == 'banner' && isValidBannerConfig()) ||
-        (configId == 'update' && isValidUpdateConfig())
-      );
+      allow write: if (configId == 'banner' && isAdmin() && isValidBannerConfig()) ||
+                    (configId == 'update' && isSuperAdmin() && isValidUpdateConfig());
     }
 
     // Admin Directory (Managed exclusively by Verified Super Admin; Super Admin can never be removed)

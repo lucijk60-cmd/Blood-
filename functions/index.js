@@ -209,6 +209,7 @@ async function pruneInvalidDeviceTokens(deviceRefs) {
  */
 exports.onEmergencyBloodRequestCreated =
   functions
+    .runWith({ failurePolicy: true })
     .region("europe-west1")
     .firestore
     .database(DATABASE_ID)
@@ -264,7 +265,8 @@ exports.onEmergencyBloodRequestCreated =
         `Processing request ${requestId}; group=${patientGroup}`
       );
 
-      // Find available donors who enabled notifications.
+      // Older app profiles omit these flags; client defaults are true.
+      // Explicit false values remain an opt-out.
       const donorsSnapshot = await db
         .collection("users")
         .where("isAvailableDonor", "==", true)
@@ -282,12 +284,14 @@ exports.onEmergencyBloodRequestCreated =
       for (const doc of donorsSnapshot.docs) {
         const donor = doc.data();
 
+        if (donor.isAvailableDonor === false || donor.notificationsEnabled === false) continue;
+
         if (
           (creatorUid && doc.id === creatorUid) ||
           (creatorUid && donor.userId === creatorUid)
         ) continue;
 
-        if (!isBloodCompatible(donor.bloodGroup, patientGroup)) continue;
+        if (!isBloodCompatible(donor.bloodGroup || "O+", patientGroup)) continue;
 
         const donorCoords = extractCoordinates(donor);
         if (!donorCoords) continue;
@@ -378,7 +382,7 @@ exports.onEmergencyBloodRequestCreated =
           },
           android: {
             priority: "high",
-            ttl: 3600 * 1000
+            ttl: 30 * 60 * 1000
           }
         }));
 
@@ -394,6 +398,7 @@ exports.onEmergencyBloodRequestCreated =
           const invalidUserIds = [];
           const invalidDeviceRefs = [];
 
+          const transientFailures = [];
           response.responses.forEach((result, index) => {
             if (result.success) return;
 
@@ -409,6 +414,13 @@ exports.onEmergencyBloodRequestCreated =
 
               invalidUserIds.push(...info.legacyUserIds);
               invalidDeviceRefs.push(...info.deviceRefs);
+            } else if ([
+              "messaging/server-unavailable",
+              "messaging/internal-error",
+              "messaging/quota-exceeded",
+              "messaging/unknown-error"
+            ].includes(errorCode)) {
+              transientFailures.push({ tokenIndex: index, errorCode });
             }
           });
 
@@ -424,11 +436,22 @@ exports.onEmergencyBloodRequestCreated =
             await pruneInvalidDeviceTokens(invalidDeviceRefs);
             console.log(`Removed ${invalidDeviceRefs.length} invalid device tokens.`);
           }
+
+          if (transientFailures.length > 0) {
+            throw new Error(`Transient FCM failures for request ${requestId}: ${JSON.stringify(transientFailures)}`);
+          }
         } catch (error) {
           console.error(
-            "FCM batch dispatch failed:",
+            `FCM batch dispatch failed for request ${requestId}, batch ${i / 500}:`,
             error
           );
+          const retryableCodes = [
+            "messaging/server-unavailable",
+            "messaging/internal-error",
+            "messaging/quota-exceeded",
+            "messaging/unknown-error"
+          ];
+          if (!error?.code || retryableCodes.includes(error.code)) throw error;
         }
       }
 

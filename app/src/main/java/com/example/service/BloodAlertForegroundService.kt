@@ -16,6 +16,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.BloodRequest
 import com.example.util.EmergencyNotificationHelper
+import com.example.util.EmergencyNotificationResult
 import com.example.util.FirestoreProvider
 import com.example.util.NotificationEligibility
 import com.google.firebase.auth.FirebaseAuth
@@ -174,15 +175,14 @@ class BloodAlertForegroundService : Service() {
                                 continue
                             }
 
-                            if (!claimAlertNotification(applicationContext, req.requestId)) {
-                                continue
-                            }
-
-                            EmergencyNotificationHelper.sendEmergencyAlertNotification(
+                            val postResult = postAlertOnce(
                                 context = applicationContext,
                                 request = req,
                                 distanceKm = eligibility.distanceKm
                             )
+                            if (postResult != EmergencyNotificationResult.POSTED) {
+                                Log.i(TAG, "Alert ${req.requestId} not posted: $postResult")
+                            }
                         } catch (e: Exception) {
                             Log.e(TAG, "Failed processing blood request change", e)
                         }
@@ -227,18 +227,25 @@ class BloodAlertForegroundService : Service() {
             NotificationEligibility.isValidCoordinate(lat, lon)
 
         @Synchronized
-        fun claimAlertNotification(context: Context, requestId: String): Boolean {
-            if (requestId.isBlank()) return false
+        fun postAlertOnce(
+            context: Context,
+            request: BloodRequest,
+            distanceKm: Double? = null
+        ): EmergencyNotificationResult {
+            val requestId = request.requestId
+            if (requestId.isBlank()) return EmergencyNotificationResult.FAILED
             return try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val ids = prefs.getStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), emptySet())?.toMutableSet() ?: mutableSetOf()
-                if (requestId in ids) return false
-                ids.add(requestId)
-                val limited = ids.toList().takeLast(MAX_NOTIFIED_IDS).toSet()
-                prefs.edit().putStringSet(scopedPreferenceKey(context, KEY_NOTIFIED_IDS), limited).commit()
+                if (requestId in ids) return EmergencyNotificationResult.ALREADY_HANDLED
+                val result = EmergencyNotificationHelper.sendEmergencyAlertNotification(context, request, distanceKm)
+                if (result == EmergencyNotificationResult.POSTED) {
+                    markRequestAsSeenSilently(context, requestId)
+                }
+                result
             } catch (e: Exception) {
-                Log.w(TAG, "Error claiming notification: ${e.message}")
-                true
+                Log.w(TAG, "Error posting notification: ${e.message}")
+                EmergencyNotificationResult.FAILED
             }
         }
 
